@@ -1,0 +1,123 @@
+extends Node3D
+## Wormrider (placeholder name): ride a giant sand worm across an open dune sea. Builds the desert, the worm, its
+## rider, the chase camera and the on-screen controls, and turns the player's input into the worm's steering.
+##
+## Keys: A/D or the arrows steer, W/Up/Shift boost, S/Down dive (on and off), Space breach. A pad: left stick, right
+## trigger boost, B dive, A breach. Touch: the buttons on screen, which press the same actions.
+
+var desert: Desert
+var worm: Worm
+var rider: Rider
+var camera: ChaseCamera
+var hud: Hud
+## Set by tests: the worm steers itself (a slow weave, a breach now and then) and nothing is read from the player.
+var autopilot := false
+
+var _clock := 0.0
+
+
+func _ready() -> void:
+	_actions()
+	desert = Desert.new()
+	desert.name = "Desert"
+	add_child(desert)
+
+	worm = Worm.new()
+	worm.name = "Worm"
+	worm.desert = desert
+	add_child(worm)
+
+	rider = Rider.new()
+	rider.name = "Rider"
+	rider.worm = worm
+	add_child(rider)
+
+	desert.build(rider)
+	worm.settle(Vector2(0.0, 40.0), 0.0)
+	rider.global_transform = worm.rider_frame()
+
+	camera = ChaseCamera.new()
+	camera.name = "Camera"
+	camera.worm = worm
+	camera.desert = desert
+	camera.target = rider
+	camera.far = 900.0
+	add_child(camera)
+	camera.current = true
+	camera.snap()
+
+	var layer := CanvasLayer.new()
+	layer.name = "Controls"
+	add_child(layer)
+	hud = Hud.new()
+	hud.name = "Hud"
+	hud.worm = worm
+	layer.add_child(hud)
+
+
+func _process(delta: float) -> void:
+	_clock += delta
+	if autopilot:
+		worm.steer = sin(_clock * 0.35) * 0.7
+		worm.boost = fmod(_clock, 12.0) > 8.0
+		if fmod(_clock, 9.0) < delta:
+			worm.breach()
+	else:
+		worm.steer = Input.get_axis(&"steer_left", &"steer_right")
+		worm.boost = Input.is_action_pressed(&"boost")
+		if Input.is_action_just_pressed(&"dive"):
+			worm.diving = not worm.diving
+		if Input.is_action_just_pressed(&"breach"):
+			worm.breach()
+	_wrap()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and hud:
+		hud.release_all()
+
+
+## The dunes repeat: when the head goes past an edge of the square, everything goes back a whole square.
+func _wrap() -> void:
+	var by := Vector3.ZERO
+	if worm.head.x > Desert.HALF:
+		by.x = -Desert.SIDE
+	elif worm.head.x < -Desert.HALF:
+		by.x = Desert.SIDE
+	if worm.head.z > Desert.HALF:
+		by.z = -Desert.SIDE
+	elif worm.head.z < -Desert.HALF:
+		by.z = Desert.SIDE
+	if by == Vector3.ZERO:
+		return
+	worm.shift(by)
+	camera.global_position += by
+
+
+func _actions() -> void:
+	var keys := {
+		&"steer_left": [KEY_A, KEY_LEFT], &"steer_right": [KEY_D, KEY_RIGHT],
+		&"boost": [KEY_W, KEY_UP, KEY_SHIFT], &"dive": [KEY_S, KEY_DOWN], &"breach": [KEY_SPACE],
+	}
+	var pad_buttons := {&"dive": JOY_BUTTON_B, &"breach": JOY_BUTTON_A}
+	for action: StringName in keys:
+		if InputMap.has_action(action):
+			continue
+		InputMap.add_action(action, 0.25)
+		for key: Key in keys[action]:
+			var press := InputEventKey.new()
+			press.physical_keycode = key
+			InputMap.action_add_event(action, press)
+		if pad_buttons.has(action):
+			var button := InputEventJoypadButton.new()
+			button.button_index = pad_buttons[action]
+			InputMap.action_add_event(action, button)
+	for spec in [[&"steer_left", -1.0], [&"steer_right", 1.0]]:
+		var stick := InputEventJoypadMotion.new()
+		stick.axis = JOY_AXIS_LEFT_X
+		stick.axis_value = spec[1]
+		InputMap.action_add_event(spec[0], stick)
+	var trigger := InputEventJoypadMotion.new()
+	trigger.axis = JOY_AXIS_TRIGGER_RIGHT
+	trigger.axis_value = 1.0
+	InputMap.action_add_event(&"boost", trigger)

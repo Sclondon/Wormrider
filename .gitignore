@@ -1,0 +1,7 @@
+.godot/
+*.tmp
+*.blend1
+/shots*/
+/build/*
+!/build/.gdignore
+__pycache__/
