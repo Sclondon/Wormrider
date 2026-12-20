@@ -12,6 +12,7 @@ Later the same day, after playing it:
   you go over dunes and stuff. When you jump the camera clips into the worm and ground when you land" (fixed, below).
 - "There should be different \"biomes\" a dune sea, short sandy, salt flats, red sand stone rock outcroppings".
 - "Lets add other worms as well".
+- After the spade head: "I like the tri fold mouth more" (a three-part mouth back, our own way, joined properly).
 - The coordinator, after a turntable of the old worm: the petals floated off the body when open, and a three-petal
   mouth with rings of teeth read as a copy of a famous film's worm. Redesign the head; less plain body.
 - Spice harvesters and ornithopters (concepts, then models, then redesigned as weird far-future sci-fi): made by the
@@ -32,13 +33,16 @@ planet (a new spherical ground replacing most of SandGround). Nothing built.
 - The worm's design: 60 m long, 3 m in radius, armour plates 1.8 m long overlapping backwards, two low ridges along
   the back with the rider standing in the channel between, a darker saddle band every sixth plate carrying a strip of
   worn engraved marks, weathered ochre. Speeds: 19 m/s cruising, 32 boosting; turns 0.75 rad/s.
-- **The head (2026-12-20, second design, after the coordinator's turntable): a spade snout**, broad and flattened,
-  its top a shield of weathered stone-bronze panels with a faded pale-green inlay in the grooves (strange, ancient,
-  far-future: a relic, not a cartoon beast), sloping down to a dipped nose; one lower jaw hinged underneath that drops
-  38 degrees in the air, dark glassy pegs along its rim, a dark violet mouth with ridges in its roof. Picked over a
-  sideways beetle jaw and an iris of plates: it reads as a digger from the rider's seat, it has one hinge on the
-  skin (nothing to float off: the jaw's back edge measures within 0.11 m of the skin shut, 0.18 m open), and it is
-  far from the film's three-flap ring of teeth. The first design (three petals) is retired.
+- **The head (2026-12-20, third design, after the user's "I like the tri fold mouth more")**: the head is one
+  smooth cone of weathered stone-bronze with a faded pale-green inlay in its grooves, split by three dark seams into
+  three heavy plates (top, and either side below) that fold back 72 degrees from the snout to open the mouth.
+  Inside: a dark violet mouth and throat, short glassy pegs on the plates' insides (no rings of needle teeth). The
+  three parts are the head shield itself, which keeps it clear of the film's worm. **Joined:** each plate's base is
+  the collar's own ring of points (the head bone alone), its next row half the plate's bone, so the skin bends across
+  the fold and cannot part; the build counts 0 open edges in the whole skin. Measured posed: the fold row moves 0.00 m
+  shut and open; the skin across the fold stretches by at most 0.87 m wide open (0.00 shut). Retired, kept: the first
+  head (three petals, in the history) and the second, the spade snout with a jaw (`art/build_worm_spade.py`,
+  `art/worm_spade.blend`, `art/worm_spade.glb`, `art/worm_skin_spade.png`).
 - The rider stands surfer-style on the worm's back holding two ropes (standing is our pick; the ropes are what he
   holds on by). He is GameCommon's boy at 1.3 times his size, in a fixed placeholder turn-out (bowl cut, mannequin face,
   shirt, dark trousers and braces).
@@ -88,7 +92,7 @@ with its prompt. The designs are Claude's picks.
 ### The worm is one skinned mesh on unparented spine bones, laid along the head's path (Claude's pick)
 
 - **What:** `tools/build_worm.py` makes one mesh weighted to 25 spine bones 2.5 m apart that have no parent bone, plus
-  one jaw bone (`lip_jaw`) under the head bone. Each frame `Worm._pose` sets every spine bone straight in the skeleton's space
+  three plate bones (`lip_0`..`lip_2`) under the head bone. Each frame `Worm._pose` sets every spine bone straight in the skeleton's space
   from the frame at that distance back along the path (pose = S^-1 * W_i * F_i^-1 * Rest_i). The mouth is the Blender
   action `gape`, held at a point of its length (`AnimationPlayer.seek`); its spine tracks (if any) are dropped at load.
 - **Why:** the user's rules: "Characters are animated in Blender", "Models in Blender", code only for what must react
@@ -190,6 +194,6 @@ far dunes washed out pale. Still: the sand spray off the bow is hard to see from
   one; the rider on a worm sliding along a mesa.
 - Wild worms: frame rate with three on a phone; their furrows and spray near the player; two wild worms meeting;
   one breaching across the player's path; the skins in the web build.
-- The new head: the jaw open and shut in the game from the side (only seen in Blender, and from behind in game on a
-  wild worm); the rider standing in the channel between the ridges over a sway loop.
+- The head: the plates through a whole open/shut in game from all sides (seen in Blender from six views, and once
+  in game from the side mid-breach); the stretched band across the fold up close; the rider standing in the channel between the ridges over a sway loop.
 - Far dunes on a real phone and in the browser.

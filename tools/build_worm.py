@@ -1,5 +1,5 @@
 """Builds Wormrider's sand worm: one skinned mesh on a chain of spine bones, so the game bends it along the path its
-head has taken, and a lower jaw that drops open (the action `gape`, keyed here).
+head has taken, and a three-plate head that folds open (the action `gape`, keyed here).
 
 Run from the project root (Blender 4.3):
     blender -b --factory-startup --python tools/build_worm.py
@@ -11,18 +11,21 @@ Shape (Godot axes after export: y up, the head at z = 0 facing -Z, the body runn
 - The body: a tube 3 m in radius, 60 m long, of armour plates 1.8 m long, each widest at its back edge so it
   overlaps the next plate behind (rings that slide over one another as it bends); a wider collar at the head; the
   last 18 m taper to a blunt point. Two low ridges run along the back either side of the spine.
-- The head: widened and flattened into a spade (`shape`), its top an engraved shield; the mouth is underneath: one
-  jaw, a shell lying over the head's underside, hinged on the skin 6 m back, pegs along its rim. The action `gape`
-  (frames 1..49, two seconds) drops it 38 degrees and shuts it again; the game holds it part way.
+- The head: a cone of engraved stone-bronze split into three heavy plates (the user, 2026-12-20: "I like the tri fold
+  mouth more"). Each plate's base is the collar's own ring of points, the next row half its bone's, so the skin
+  bends across the fold and never parts; inside, a dark violet mouth and throat, glassy pegs on the plates. The
+  action `gape` (frames 1..49, two seconds) folds them back 72 degrees and shuts them; the game holds it part way.
+  (The spade head before it is retired as art/build_worm_spade.py, art/worm_spade.*.)
 - Bones: `spine_00` (the head, at z = 0) to `spine_24` (the tail tip, at z = 60), 2.5 m apart, none parented to
-  another, so the game sets each one's place straight in the skeleton's space; `lip_jaw`, a child of `spine_00`,
-  at the jaw's hinge.
+  another, so the game sets each one's place straight in the skeleton's space; `lip_0`..`lip_2`, children of
+  `spine_00`, each at its plate's fold.
 - Colour: one painted picture (made here with numpy, 512 x 2048) laid along the body: weathered ochre plates with
   dark creases, paler and dusted along the back, greyer underneath; the flesh of the mouth and throat and the teeth in
   bands at the end of the picture. A plain material uses it: no shader of the worm's own.
 
-Claude's design (2026-12-20, second head); the user asked only for "sand worm riding". Its own design: a spade snout
-with one jaw underneath, the shield an ancient stone-bronze relic with inlaid grooves (a strange far-future feel).
+Claude's design (2026-12-20, third head); the user asked only for "sand worm riding", then for a three-part mouth.
+Its own design: the three parts are the engraved head shield itself, an ancient stone-bronze relic with inlaid
+grooves (a strange far-future feel), with pegs in a violet mouth: no rings of needle teeth.
 """
 
 import math
@@ -47,14 +50,14 @@ COLLAR = 3.3
 LENGTH = 60.0
 PLATE = 1.8
 TAPER_FROM = -42.0
-AROUND = 32
+AROUND = 36                 # a multiple of three: each mouth plate takes a third of the ring
 BONE_GAP = 2.5
 BONES = 25
-NOSE = 2.6                  # how far the snout reaches in front of the head bone
-JAW_BACK = -6.0             # where the jaw is hinged, under the head
-JAW_ARC = 2.2               # the jaw covers the underside from this angle round (0 is the top of the back)
-JAW_THICK = 0.34
-BELLY = 10.0                # the jaw's outside wears the belly skin from this far back (the head's underside is mouth)
+NOSE = 3.4                  # how far the head's cone reaches in front of the head bone
+PLATES = 3                  # the cone is split into three plates that fold back to open the mouth
+PLATE_THICK = 0.42
+PLATE_ROWS = 10
+THROAT_DEEP = 3.6
 RIDGE = 0.075               # the two low ridges along the back, either side of where the rider stands
 Y_TOP = NOSE                # Blender +Y is the head's way (Godot -Z)
 Y_BOT = -LENGTH
@@ -62,7 +65,7 @@ BODY_V = 0.92               # the body's share of the picture along v; then fles
 FLESH_V = (0.925, 0.955)
 TEETH_V = (0.965, 0.995)
 FRAMES = 49                 # 1..25 opening, 25..49 closing again: it loops
-OPEN = math.radians(38.0)
+OPEN = math.radians(72.0)
 
 rng = random.Random(7)
 
@@ -109,20 +112,28 @@ def profile():
         yy = Y_BOT + 2.0 * t
         outside.append((base_radius(yy), yy, body_v(yy)))
     tip = (0.0, Y_BOT, body_v(Y_BOT))
-    # the front: rounded over to a point at the snout (shape() makes it a spade)
-    front = []
-    for i in range(1, 9):
-        t = i / 9.0                                   # 0 at the head bone, 1 at the snout
-        yy = NOSE * t
-        front.append((COLLAR * math.sqrt(max(1.0 - t ** 2.2, 0.0)), yy, body_v(yy)))
-    nose = (0.0, NOSE, body_v(NOSE))
-    return [nose] + list(reversed(front)) + outside + [tip]
+    return outside + [tip]
+
+
+def cone_r(t, r0):
+    """The head's cone: its radius a share t of the way from the collar ring (radius r0) to the point."""
+    return r0 * math.sqrt(max(1.0 - t ** 2.2, 0.0))
+
+
+def throat_profile(r0):
+    """(r, y, v) of the throat, from its deep end (a pole) forward to the ring the plates' insides start from."""
+    f0, f1 = FLESH_V
+    inner = r0 - PLATE_THICK
+    pts = [(0.0, -THROAT_DEEP, f1)]
+    for t in (0.92, 0.75, 0.55, 0.35, 0.18, 0.06):
+        pts.append((inner * (1.0 - t ** 1.6), -THROAT_DEEP * t, f0 + (f1 - f0) * t))
+    pts.append((inner, 0.0, f0))
+    return pts
 
 
 def shape(r, y, phi):
     """Where the point at radius r, y along, angle phi round (0 on top of the back) goes: the round tube made into
-    the worm. Along the back two low ridges stand up either side of the spine; at the front the head widens and
-    flattens into a spade, its top sloping down to the snout, the snout dipping."""
+    the worm. Along the back two low ridges stand up either side of the spine."""
     taper = 1.0 if y > TAPER_FROM else max(0.0, (y - Y_BOT) / (TAPER_FROM - Y_BOT))
     if y < -1.0:
         a = abs(math.atan2(math.sin(phi), math.cos(phi)))
@@ -131,14 +142,6 @@ def shape(r, y, phi):
         r *= 1.0 + RIDGE * ridge * (0.6 + 0.4 * s) * taper * min(1.0, (-1.0 - y) / 4.0)
     x = r * math.sin(phi)
     z = r * math.cos(phi)
-    if y > JAW_BACK:
-        t = (y - JAW_BACK) / (NOSE - JAW_BACK)
-        x *= 1.0 + 0.28 * math.sin(math.pi * min(t * 1.25, 1.0))
-        if z > 0.0:
-            z *= 1.0 - 0.62 * t ** 1.2
-        else:
-            z *= 1.0 - 0.2 * t ** 2
-        z -= 0.7 * t ** 2
     return Vector((x, y, z))
 
 
@@ -173,7 +176,7 @@ def revolve(bm, uv, prof, weights_of):
                 shift = 1.0 if min(cc[1] for cc in corners) >= 1.0 - 1e-9 else 0.0
                 loop[uv].uv = (c[1] - shift, c[2])
             faces.append(f)
-    return faces
+    return faces, [r[1] for r in rings]
 
 
 def inside_out(bm):
@@ -202,73 +205,81 @@ def inside_out(bm):
     return wrong, counted
 
 
-def surface_r(y):
-    """The profile's radius at y (between its points)."""
-    prof = [(r, yy) for (r, yy, v) in profile()]
-    for (r0, y0), (r1, y1) in zip(prof, prof[1:]):
-        if y1 <= y <= y0:
-            return r0 + (r1 - r0) * (y0 - y) / max(y0 - y1, 1e-6)
-    return 0.0
+def plate_hinge(k, r0):
+    """Where plate k folds: on the collar ring's inside edge, in the middle of its third."""
+    phi = 2 * math.pi * k / PLATES
+    return Vector(((r0 - PLATE_THICK * 0.5) * math.sin(phi), 0.0, (r0 - PLATE_THICK * 0.5) * math.cos(phi)))
 
 
-def jaw_hinge():
-    return shape(surface_r(JAW_BACK), JAW_BACK, math.pi)
-
-
-def jaw(bm, uv):
-    """The lower jaw: a shell lying over the head's underside from the hinge to the snout, its outside a little
-    proud of the skin (so it never flickers into it), its inside reaching into the head (so no light shows between
-    them when shut). Returns its faces, and the points along its rim for teeth."""
-    rows = 12
-    cols = 12
+def plates(bm, uv, collar, throat_ring, r0):
+    """The head's cone in three thick plates. Each plate's base is the collar's own ring of points outside and the
+    throat's ring inside (shared, so nothing can part there); its other rows are its own. Returns, per plate, its
+    faces, its outer and inner grids (rows of points, row 0 shared) and its tip points."""
+    per = AROUND // PLATES
     f0, f1 = FLESH_V
-    outer, inner = [], []
-    for i in range(rows + 1):
-        y = JAW_BACK + (NOSE * 0.93 - JAW_BACK) * i / rows
-        r = surface_r(y)
-        ro, ri = [], []
-        for j in range(cols + 1):
-            phi = JAW_ARC + (2 * math.pi - 2 * JAW_ARC) * j / cols
-            p = shape(r, y, phi)
-            out = Vector((p.x, 0.0, p.z)).normalized()
-            ro.append(bm.verts.new(p + out * 0.1))
-            ri.append(bm.verts.new(p - out * JAW_THICK))
-        outer.append(ro)
-        inner.append(ri)
-    faces = []
+    out = []
+    for k in range(PLATES):
+        first = k * per - per // 2
+        cols = [(first + j) % AROUND for j in range(per + 1)]
+        outer = [[collar[a] for a in cols]]
+        inner = [[throat_ring[a] for a in cols]]
+        for i in range(1, PLATE_ROWS):
+            t = i / PLATE_ROWS
+            y = NOSE * t
+            r = cone_r(t, r0)
+            # the cone's outward normal in (r, y): from the slope of the profile
+            dt = 0.002
+            dr = (cone_r(min(t + dt, 1.0), r0) - cone_r(max(t - dt, 0.0), r0)) / (NOSE * 2 * dt)
+            n = Vector((1.0, -dr)).normalized()
+            ro, ri, yi = [], [], y - n.y * PLATE_THICK
+            for j in range(per + 1):
+                # the sides held a hair inside the seam, so two plates' sides never lie in one another
+                phi = 2 * math.pi * (first + j) / AROUND + (0.004 if j == 0 else -0.004 if j == per else 0.0)
+                ro.append(bm.verts.new(shape(r, y, phi)))
+                rr = max(r - n.x * PLATE_THICK, 0.05)
+                ri.append(bm.verts.new((rr * math.sin(phi), yi, rr * math.cos(phi))))
+            outer.append(ro)
+            inner.append(ri)
+        tip_o = bm.verts.new((0.0, NOSE, 0.0))
+        tip_i = bm.verts.new((0.0, NOSE - PLATE_THICK * 1.3, 0.0))
+        faces = []
 
-    def put(vs, uvs):
-        f = bm.faces.new(vs)
-        for loop, c in zip(f.loops, uvs):
-            loop[uv].uv = c
-        faces.append(f)
+        def put(vs, uvs):
+            f = bm.faces.new(vs)
+            for loop, c in zip(f.loops, uvs):
+                loop[uv].uv = c
+            faces.append(f)
 
-    def u_of(j):
-        phi = JAW_ARC + (2 * math.pi - 2 * JAW_ARC) * j / cols
-        return (phi / (2 * math.pi) + 0.5) % 1.0 if phi < math.pi else phi / (2 * math.pi) - 0.5
+        def u_of(j):
+            u = (first + j) / AROUND + 0.5
+            return u
 
-    for i in range(rows):
-        for j in range(cols):
-            yo0, yo1 = outer[i][j].co.y, outer[i + 1][j].co.y
-            u0, u1 = u_of(j), u_of(j + 1)
-            if u1 < u0:
-                u1 += 1.0
-            put([outer[i][j], outer[i + 1][j], outer[i + 1][j + 1], outer[i][j + 1]],
-                [(u0, body_v(yo0 - BELLY)), (u0, body_v(yo1 - BELLY)), (u1, body_v(yo1 - BELLY)),
-                 (u1, body_v(yo0 - BELLY))])
-            vi0 = f0 + (f1 - f0) * 0.5 * i / rows
-            vi1 = f0 + (f1 - f0) * 0.5 * (i + 1) / rows
-            put([inner[i][j], inner[i][j + 1], inner[i + 1][j + 1], inner[i + 1][j]],
-                [(j / cols, vi0), ((j + 1) / cols, vi0), ((j + 1) / cols, vi1), (j / cols, vi1)])
-    edge = [(0.3, f0 + 0.003)] * 4
-    for i in range(rows):
-        put([outer[i][0], inner[i][0], inner[i + 1][0], outer[i + 1][0]], edge)
-        put([outer[i][cols], outer[i + 1][cols], inner[i + 1][cols], inner[i][cols]], edge)
-    for j in range(cols):
-        put([outer[0][j], outer[0][j + 1], inner[0][j + 1], inner[0][j]], edge)
-        put([outer[rows][j], inner[rows][j], inner[rows][j + 1], outer[rows][j + 1]], edge)
-    rim = [(inner[i][0], outer[i][0]) for i in range(2, rows + 1, 1)] +           [(inner[i][cols], outer[i][cols]) for i in range(2, rows + 1, 1)] +           [(inner[rows][j], outer[rows][j]) for j in range(1, cols)]
-    return faces, rim, [inner[0][j] for j in range(cols + 1)] + [outer[0][j] for j in range(cols + 1)]
+        shift = 1.0 if u_of(0) >= 1.0 - 1e-9 else 0.0
+        for i in range(PLATE_ROWS):
+            y0 = NOSE * i / PLATE_ROWS
+            y1 = NOSE * (i + 1) / PLATE_ROWS
+            vi0 = f0 + (f1 - f0) * 0.4 * i / PLATE_ROWS
+            vi1 = f0 + (f1 - f0) * 0.4 * (i + 1) / PLATE_ROWS
+            for j in range(per):
+                u0, u1 = u_of(j) - shift, u_of(j + 1) - shift
+                if i < PLATE_ROWS - 1:
+                    put([outer[i][j], outer[i][j + 1], outer[i + 1][j + 1], outer[i + 1][j]],
+                        [(u0, body_v(y0)), (u1, body_v(y0)), (u1, body_v(y1)), (u0, body_v(y1))])
+                    put([inner[i][j], inner[i + 1][j], inner[i + 1][j + 1], inner[i][j + 1]],
+                        [(j / per, vi0), (j / per, vi1), ((j + 1) / per, vi1), ((j + 1) / per, vi0)])
+                else:
+                    put([outer[i][j], outer[i][j + 1], tip_o],
+                        [(u0, body_v(y0)), (u1, body_v(y0)), ((u0 + u1) / 2, body_v(NOSE))])
+                    put([inner[i][j], tip_i, inner[i][j + 1]],
+                        [(j / per, vi0), ((j + 0.5) / per, vi1), ((j + 1) / per, vi0)])
+        edge = [(0.3, f0 + 0.003)] * 4
+        for i in range(PLATE_ROWS):
+            for j in (0, per):
+                o0, i0 = outer[i][j], inner[i][j]
+                o1, i1 = (outer[i + 1][j], inner[i + 1][j]) if i < PLATE_ROWS - 1 else (tip_o, tip_i)
+                put([o0, o1, i1, i0], edge)
+        out.append((faces, outer, inner, (tip_o, tip_i)))
+    return out
 
 
 def cone(bm, uv, base, direction, radius, length, sides=6):
@@ -308,12 +319,14 @@ def make_bones():
         b.tail = (0.0, -BONE_GAP * i + 1.0, 0.0)
         b.roll = 0.0
     head = arm_data.edit_bones["spine_00"]
-    hinge = jaw_hinge()
-    b = arm_data.edit_bones.new("lip_jaw")
-    b.head = hinge
-    b.tail = hinge + Vector((0.0, 1.0, 0.0))
-    b.roll = 0.0
-    b.parent = head
+    r0 = profile()[0][0]
+    for k in range(PLATES):
+        hinge = plate_hinge(k, r0)
+        b = arm_data.edit_bones.new("lip_%d" % k)
+        b.head = hinge
+        b.tail = hinge + Vector((0.0, 1.0, 0.0))
+        b.roll = 0.0
+        b.parent = head
     bpy.ops.object.mode_set(mode="OBJECT")
     return arm
 
@@ -407,11 +420,11 @@ def paint_skin():
     # marks along the saddle bands: a strip of short engraved strokes, like worn writing nobody reads any more
     stroke = band & (s > 0.32) & (s < 0.62) & (np.abs(phi) < 1.3) &         (((np.floor(phi * 14) + plate_idx) % 3) != 0) & ((np.abs(((phi * 14) % 1.0) - 0.5) < 0.18) | (np.abs(s - 0.47) < 0.03))
     col = np.where(stroke[..., None], col * 0.55 + np.array([0.42, 0.5, 0.44], dtype=np.float32) * 0.25, col)
-    # the spade: an ancient shield over the head, weathered stone-bronze in panels, the grooves between them inlaid
-    # with a faded pale green (colour only: nothing glows)
-    shield = ((y > JAW_BACK) & (up > -0.2))
-    across = (y - JAW_BACK) * 1.15
-    round_ = phi * 7.0 / math.pi
+    # the head's cone: an ancient shield, weathered stone-bronze in panels, the grooves between them inlaid with a
+    # faded pale green (colour only: nothing glows); the three seams where its plates part are deep, dark lines
+    shield = (y > -0.25)
+    across = y * 1.4
+    round_ = phi * 9.0 / math.pi
     groove = np.minimum(np.abs((across % 1.0) - 0.5), np.abs((round_ % 1.0) - 0.5) * 0.8)
     groove = np.clip((0.5 - groove - 0.44) / 0.06, 0, 1)
     panel = noise(14, 60, 21)
@@ -420,13 +433,15 @@ def paint_skin():
     metal = np.where(pitted, metal * 0.7, metal)
     inlay = np.array([0.5, 0.66, 0.6], dtype=np.float32) * (0.55 + 0.3 * noise(30, 300, 23))[..., None]
     plate = metal * (1 - groove[..., None]) + inlay * groove[..., None]
+    seam_phi = np.abs(((phi - math.pi / 3) % (2 * math.pi / 3)) - math.pi / 3)
+    seam = np.clip(1.0 - (math.pi / 3 - seam_phi) / 0.05, 0, 1)
+    plate = plate * (1 - 0.75 * seam[..., None])
     col = np.where(shield[..., None], plate, col)
-    # the roof of the mouth, under where the jaw lies: dark violet-black with paler ridges across it to grind on
-    roof = (y > JAW_BACK + 0.3) & (np.abs(phi) > JAW_ARC + 0.05)
-    roof_col = np.array([0.16, 0.1, 0.16], dtype=np.float32) * (0.7 + 0.8 * np.clip(np.sin(y * 9.0) - 0.6, 0, 1) * 2.5)[..., None]
-    col = np.where(roof[..., None], roof_col, col)
+    # the collar just behind: a ring of the same bronze, so the plates sit in a setting
+    collar_k = ((y <= -0.25) & (y > -0.9))[..., None]
+    col = np.where(collar_k, metal * 0.8, col)
     img[:] = col
-    # -- the inside of the jaw: dark violet, darkening deeper in, with ridges
+    # -- the inside of the mouth and throat: dark violet, darkening deeper in, with ridges
     f0, f1 = FLESH_V
     fl = (V >= f0 - 0.004) & (V < f1 + 0.004)
     t = np.clip((V - f0) / (f1 - f0), 0, 1)
@@ -461,29 +476,46 @@ def build():
     uv = bm.loops.layers.uv.new("UVMap")
     groups = {}          # vert -> {bone name: weight}
 
-    body = revolve(bm, uv, profile(), None)
-    bmesh.ops.recalc_face_normals(bm, faces=body)
-    for f in body:
+    prof = profile()
+    r0 = prof[0][0]
+    body, body_rings = revolve(bm, uv, prof, None)
+    throat, throat_rings = revolve(bm, uv, throat_profile(r0), None)
+    parts = plates(bm, uv, body_rings[0], throat_rings[-1], r0)
+    head_faces = body + throat + [f for p in parts for f in p[0]]
+    bmesh.ops.recalc_face_normals(bm, faces=head_faces)
+    for f in body + throat:
         for v in f.verts:
             if v not in groups:
-                groups[v] = {"spine_%02d" % i: w for i, w in spine_weights(v.co.y).items()}
-    # the jaw, and its teeth: short blunt pegs along its rim, pointing up into the roof of the mouth
+                groups[v] = {"spine_%02d" % i: w for i, w in spine_weights(min(v.co.y, 0.0)).items()}
+    # the plates: row 0 is the collar (the head bone alone); the next row half the plate's, then all of it, so the
+    # skin across the fold bends rather than parts
+    for k, (faces, outer, inner, tips) in enumerate(parts):
+        for i, (ro, ri) in enumerate(zip(outer, inner)):
+            if i == 0:
+                continue
+            w = min(1.0, i / 2.0)
+            for v in ro + ri:
+                groups[v] = {"lip_%d" % k: w, "spine_00": 1.0 - w}
+        for v in tips:
+            groups[v] = {"lip_%d" % k: 1.0}
+    # pegs of glassy stone on the plates' insides, short and blunt, pointing into the mouth
     tooth_faces = []
-    jaw_faces, rim, hinge_row = jaw(bm, uv)
-    bmesh.ops.recalc_face_normals(bm, faces=jaw_faces)
-    for f in jaw_faces:
-        for v in f.verts:
-            groups[v] = {"lip_jaw": 1.0}
-    for n, (vi, vo) in enumerate(rim):
-        if n % 2:
-            continue
-        base = vi.co * 0.6 + vo.co * 0.4
-        up = (Vector((0.0, 0.0, 1.0)) - Vector((base.x, 0.0, 0.0)).normalized() * 0.25).normalized()
-        fs = cone(bm, uv, base, up, 0.13, 0.42, sides=5)
-        tooth_faces.append(fs)
-        for f in fs:
-            for v in f.verts:
-                groups[v] = {"lip_jaw": 1.0}
+    for k, (faces, outer, inner, tips) in enumerate(parts):
+        for i, js in ((3, (3, 6, 9)), (5, (4, 8)), (7, (6,))):
+            for j in js:
+                v = inner[i][j]
+                into = (Vector((0.0, v.co.y, 0.0)) - v.co)
+                into.y = 0.0
+                d = (into.normalized() + Vector((0.0, -0.5, 0.0))).normalized()
+                fs = cone(bm, uv, v.co - d * 0.06, d, 0.14, 0.42, sides=5)
+                tooth_faces.append(fs)
+                for f in fs:
+                    for vv in f.verts:
+                        groups[vv] = {"lip_%d" % k: 1.0}
+
+    # the head and body are one closed skin now: no edge may have only one face (no hole anywhere)
+    open_edges = sum(1 for e in bm.edges if len(e.link_faces) == 1)
+    print("CLOSED: %d edges with one face (0: the plates and the collar are one skin)" % open_edges)
 
     # every closed part checked for facing outwards
     def check(faces, name):
@@ -502,12 +534,9 @@ def build():
         return wrong, counted
 
     bad = 0
-    w, c = check(body, "body")
-    print("WINDING body: %d of %d faces face in" % (w, c))
-    bad += w
-    w, c = check(jaw_faces, "jaw")
-    print("WINDING jaw: %d of %d faces face in" % (w, c))
-    bad += w
+    w, c = check(head_faces, "body")
+    print("WINDING body, head and plates: %d of %d faces face in" % (w, c))
+    bad += w + open_edges
     tw = 0
     for fs in tooth_faces:
         w, c = check(fs, "tooth")
@@ -518,21 +547,29 @@ def build():
     print("WINDING teeth: %d faces face in (of %d teeth)" % (tw, len(tooth_faces)))
     bad += tw
 
-    # the jaw against the head: how far the back edge of its outside stands off the skin, shut and wide open (it
-    # should stay within a hand's width: anything more is a gap you can see through)
+    # the plates against the collar, shut and wide open, posed as the skin will pose them (each point moved by its
+    # weights): the worst gap is the longest the skin across the fold is stretched past its shut length, and how far
+    # any plate point at the fold leaves the collar ring
     from mathutils import Matrix
-    part = bmesh.new()
-    vmap = {}
-    for f in body:
-        part.faces.new([vmap.setdefault(v, part.verts.new(v.co)) for v in f.verts])
-    tree = BVHTree.FromBMesh(part)
-    part.free()
-    hinge = jaw_hinge()
-    back_edge = hinge_row[len(hinge_row) // 2:]
     for label, angle in (("shut", 0.0), ("open", OPEN)):
-        turn = Matrix.Rotation(-angle, 3, "X")
-        worst = max(tree.find_nearest(hinge + turn @ (v.co - hinge))[3] for v in back_edge)
-        print("JAW GAP %s: the back edge stands at most %.2f m off the skin" % (label, worst))
+        worst_edge, worst_leave = 0.0, 0.0
+        for k, (faces, outer, inner, tips) in enumerate(parts):
+            phi = 2 * math.pi * k / PLATES
+            e = Vector((math.sin(phi), 0.0, math.cos(phi)))
+            turn = Matrix.Rotation(angle, 3, Vector((0.0, 1.0, 0.0)).cross(e))
+            hinge = plate_hinge(k, r0)
+
+            def posed(v):
+                w = groups[v].get("lip_%d" % k, 0.0)
+                return v.co * (1.0 - w) + (hinge + turn @ (v.co - hinge)) * w
+
+            for grid in (outer, inner):
+                for j in range(len(grid[0])):
+                    stretch = (posed(grid[1][j]) - posed(grid[0][j])).length - (grid[1][j].co - grid[0][j].co).length
+                    worst_edge = max(worst_edge, stretch)
+                    worst_leave = max(worst_leave, (posed(grid[0][j]) - grid[0][j].co).length)
+        print("PLATE GAP %s: the fold row stays on the collar (moves %.2f m); the skin across the fold stretches "
+              "at most %.2f m" % (label, worst_leave, worst_edge))
 
     mesh = bpy.data.meshes.new("worm")
     bm.to_mesh(mesh)
@@ -540,7 +577,7 @@ def build():
     bm.free()
     ob = bpy.data.objects.new("worm_body", mesh)
     bpy.context.collection.objects.link(ob)
-    for name in ["spine_%02d" % i for i in range(BONES)] + ["lip_jaw"]:
+    for name in ["spine_%02d" % i for i in range(BONES)] + ["lip_%d" % k for k in range(PLATES)]:
         ob.vertex_groups.new(name=name)
     for v, ws in groups.items():
         i = order[v]
@@ -570,15 +607,22 @@ def build():
     arm.animation_data.action = act
     bpy.context.view_layer.objects.active = arm
     bpy.ops.object.mode_set(mode="POSE")
-    pb = arm.pose.bones["lip_jaw"]
-    pb.rotation_mode = "XYZ"
+    from mathutils import Quaternion
     for frame in range(1, FRAMES + 1):
         # open over the first half, shut again over the second: it loops
         t = 1.0 - abs((frame - 1) / ((FRAMES - 1) / 2.0) - 1.0)
         t = t * t * (3 - 2 * t)
-        # the bone runs along +Y with roll 0, so its X is the hinge; the snout end swings down
-        pb.rotation_euler = (-OPEN * t, 0.0, 0.0)
-        pb.keyframe_insert("rotation_euler", frame=frame)
+        for k in range(PLATES):
+            pb = arm.pose.bones["lip_%d" % k]
+            # the fold runs round the head (the axis across the plate's middle); turning about it by a positive angle
+            # takes the plate's point outwards and back
+            phi = 2 * math.pi * k / PLATES
+            e = Vector((math.sin(phi), 0.0, math.cos(phi)))
+            axis_world = Vector((0, 1, 0)).cross(e)
+            axis_local = pb.bone.matrix_local.to_3x3().inverted() @ axis_world
+            pb.rotation_mode = "QUATERNION"
+            pb.rotation_quaternion = Quaternion(axis_local, OPEN * t)
+            pb.keyframe_insert("rotation_quaternion", frame=frame)
     # a tiny key on the head bone so the action is never dropped as static
     bpy.ops.object.mode_set(mode="OBJECT")
     arm.animation_data.action = act
@@ -619,17 +663,17 @@ def pictures(folder, arm, act):
     arm.animation_data.action = act
     views = [
         ("front", (0, 30, 0), 9.0, 1),
-        ("open_front", (0, 30, -3), 12.0, 25),
+        ("open_front", (0, 30, 0), 14.0, 25),
         ("open_side", (40, -1, -2), 16.0, 25),
         ("side", (60, -28, 0), 70.0, 1),
         ("back", (0, -100, 0), 9.0, 1),
         ("top", (0, -28, 70), 70.0, 1),
-        ("open_three_quarter", (14, 18, -6), 16.0, 25),
+        ("open_three_quarter", (14, 18, 6), 16.0, 25),
     ]
     for name, at, scale, frame in views:
         scene.frame_set(frame)
         cam.location = at
-        target = Vector((0, -28, 0)) if name in ("side", "top") else Vector((0, -1, -1))
+        target = Vector((0, -28, 0)) if name in ("side", "top") else Vector((0, 0.5, 0))
         d = (target - Vector(at)).normalized()
         cam.rotation_euler = d.to_track_quat("-Z", "Y" if name != "top" else "Y").to_euler()
         cam_data.ortho_scale = scale
