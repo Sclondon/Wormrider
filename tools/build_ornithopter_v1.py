@@ -1,4 +1,6 @@
-"""Builds Wormrider's flapping-wing kite: one pair of broad ribbed canvas wings on a bamboo frame, a striped fan tail,
+"""RETIRED 2026-12-20 (the user: "Why do they look lowtech instead of weird dune scifi?"); kept for reference, writes art/*_v1 files only.
+
+Builds Wormrider's flapping-wing kite: one pair of broad ribbed canvas wings on a bamboo frame, a striped fan tail,
 a crank wheel on the spine, and an open wicker basket with a small engine slung underneath. From the concept
 `conceptArt/ornithopter_kite.jpg` (2026-12-20).
 
@@ -36,9 +38,9 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import prop_kit as kit  # noqa: E402
 
-OUT_GLB = os.path.join(ROOT, "models", "ornithopter.glb")
-OUT_BLEND = os.path.join(ROOT, "art", "ornithopter.blend")
-PIC_COLOUR = os.path.join(ROOT, "art", "ornithopter_colour.png")
+OUT_GLB = os.path.join(ROOT, "art", "ornithopter_v1.glb")
+OUT_BLEND = os.path.join(ROOT, "art", "ornithopter_v1.blend")
+PIC_COLOUR = os.path.join(ROOT, "art", "ornithopter_v1_colour.png")
 
 ROOT_X = 0.9            # where a wing meets the frame
 TIP_X = 10.6

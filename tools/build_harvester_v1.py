@@ -1,4 +1,6 @@
-"""Builds Wormrider's harvester: a weathered hull like a boat's carried high on six jointed legs, with deck cabins,
+"""RETIRED 2026-12-20 (the user: "Why do they look lowtech instead of weird dune scifi?"); kept for reference, writes art/*_v1 files only.
+
+Builds Wormrider's harvester: a weathered hull like a boat's carried high on six jointed legs, with deck cabins,
 glowing glass tanks, chimneys, canvas awnings, glowing pipes along its sides and a ribbed hose that drinks the
 glowing sand. From the concept `conceptArt/harvester_strider.jpg` (2026-12-20).
 
@@ -37,10 +39,10 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import prop_kit as kit  # noqa: E402
 
-OUT_GLB = os.path.join(ROOT, "models", "harvester.glb")
-OUT_BLEND = os.path.join(ROOT, "art", "harvester.blend")
-PIC_COLOUR = os.path.join(ROOT, "art", "harvester_colour.png")
-PIC_GLOW = os.path.join(ROOT, "art", "harvester_glow.png")
+OUT_GLB = os.path.join(ROOT, "art", "harvester_v1.glb")
+OUT_BLEND = os.path.join(ROOT, "art", "harvester_v1.blend")
+PIC_COLOUR = os.path.join(ROOT, "art", "harvester_v1_colour.png")
+PIC_GLOW = os.path.join(ROOT, "art", "harvester_v1_glow.png")
 
 # the hull
 HULL_LEN = 18.0         # half length
