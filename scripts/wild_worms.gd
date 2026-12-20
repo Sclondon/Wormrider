@@ -9,12 +9,14 @@ extends Node3D
 ##   again when it falls more than 650 m behind.
 ## - Cheap far off: posed every other frame past 200 m, every third past 400 m.
 ## - Not through one another (Claude's pick): a wild worm steers away from the player's worm and from the others when
-##   it comes within 90 m of any of their segments, and if it still gets closer than their two radii its head is
+##   it comes within 120 m of any of their segments, and if its head still comes within 6 m of their skin it is
 ##   pushed out. The player's worm is never pushed: it is the one being steered by a person.
 
 const COUNT := 3
 ## How near another worm's body a wild one turns away, metres.
-const KEEP := 90.0
+const KEEP := 120.0
+## How much room their head is kept from another worm's skin at the last, metres.
+const ROOM := 6.0
 const SKINS := ["res://models/worm_skin_dusk.png", "res://models/worm_skin_pale.png", ""]
 ## Their sizes: 0.62-0.78 of the player's worm (which is 2).
 const SIZES := [1.24, 1.56, 1.4]
@@ -114,7 +116,7 @@ func _away(worm: Worm, other: Worm) -> Vector2:
 
 # The last word: its head never goes inside the other's body.
 func _push_out(worm: Worm, other: Worm) -> void:
-	var reach := Worm.RADIUS * (worm.size + other.size)
+	var reach := Worm.RADIUS * (worm.size + other.size) + ROOM
 	for c in other.centres:
 		var d := Vector2(worm.head.x - c.x, worm.head.z - c.z)
 		var l := d.length()

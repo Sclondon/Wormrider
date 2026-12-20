@@ -17,10 +17,10 @@ signal breached(at: Vector3)
 signal landed(at: Vector3, speed: float)
 
 const MODEL := "res://models/worm.glb"
-const GAP := 2.5
-const BONES := 25
+const GAP := 1.25
+const BONES := 49
 const RADIUS := 3.0
-## How far back along the path the rider stands (the fourth bone).
+## How far back along the path the rider stands (the seventh bone; at size 1).
 const RIDER_BACK := 7.5
 ## Path points are kept this far apart, metres.
 const STEP := 0.5

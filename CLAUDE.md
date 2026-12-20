@@ -119,7 +119,7 @@ with its prompt. The designs are Claude's picks.
 
 ### The worm is one skinned mesh on unparented spine bones, laid along the head's path (Claude's pick)
 
-- **What:** `tools/build_worm.py` makes one mesh weighted to 25 spine bones 2.5 m apart that have no parent bone, plus
+- **What:** `tools/build_worm.py` makes one mesh weighted to 49 spine bones 1.25 m apart (in the model; 2.5 m at size 2) that have no parent bone, plus
   three plate bones (`lip_0`..`lip_2`) under the head bone. Each frame `Worm._pose` sets every spine bone straight in the skeleton's space
   from the frame at that distance back along the path (pose = S^-1 * W_i * F_i^-1 * Rest_i). The mouth is the Blender
   action `gape`, held at a point of its length (`AnimationPlayer.seek`); its spine tracks (if any) are dropped at load.
@@ -204,8 +204,10 @@ far dunes washed out pale. Still: the sand spray off the bow is hard to see from
 
 ## Tests owed (the user's rule: no test batteries while the game is still being shaped)
 
-- The bigger round (sizes, rocks, swallow): smoke passes (body worst -0.42 m to its riding height, camera 4.2 m over
-  the sand and 2.4 m outside the skin, a wild worm touched the player's skin: -0.3 m). Seen: one riding picture at
+- The bigger round (sizes, rocks, swallow): smoke passes (after the fixes: 49 spine bones 2.5 m apart in the world
+  instead of 25 at 5 m, body worst -0.16 m to its riding height (-0.42 before); wild worms kept 6 m off the skin at
+  the last and turned away within 120 m, closest 4.9 m skin to skin (-0.3 before); camera 4.3 m over the sand, 2.6 m
+  outside the skin). Seen: one riding picture at
   phone size, one with a harvester, one in the red rock, a 2.6 s swallow. Owed: a worm threading an arch; the
   swallow from a dive and from the side; frame rate in the rocks (47 posts, 33 rocks x 9) on a phone.
 

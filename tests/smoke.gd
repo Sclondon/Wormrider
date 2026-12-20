@@ -2,7 +2,7 @@ extends SceneTree
 ## Loads the game, lets the autopilot ride for a while (weaving, boosting, breaches, a dive), prints PASSED or FAILED.
 ## Also measures:
 ## - how far the worm's middle line leaves its riding height over the sand (raw SandGround height, checked every
-##   1.25 m along the body, between bones too, wherever it is not up in a breach): the worst gap;
+##   half a bone apart along the body, between bones too, wherever it is not up in a breach): the worst gap;
 ## - the camera's nearest approach to the sand under it and to the worm's skin, over the whole run (breaches and
 ##   landings included).
 ## "$G" --headless --path . --audio-driver Dummy --fixed-fps 60 -s res://tests/smoke.gd </dev/null
@@ -64,7 +64,7 @@ func _run() -> void:
 			var gap: float = p.y - (desert.height_at(p.x, p.z) + depth)
 			if absf(gap) > absf(worst_gap):
 				worst_gap = gap
-				worst_at = "t=%.1fs %.1f m back" % [i / 60.0, k * 1.25]
+				worst_at = "t=%.1fs %.1f m back" % [i / 60.0, k * 0.5 * Worm.GAP * worm.size]
 		wild_nearest = minf(wild_nearest, main.wild.nearest_to_player())
 		var c: Vector2 = camera.clearance()
 		cam_sand = minf(cam_sand, c.x)
