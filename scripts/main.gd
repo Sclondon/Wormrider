@@ -27,6 +27,8 @@ func _ready() -> void:
 	worm = Worm.new()
 	worm.name = "Worm"
 	worm.desert = desert
+	# twice the model's size (the user, 2026-12-20: "the worms too small"): about 120 m long, 6 m in radius
+	worm.size = 2.0
 	add_child(worm)
 
 	rider = Rider.new()
@@ -53,6 +55,8 @@ func _ready() -> void:
 	props.start()
 	desert.props = props
 
+	# (the suited desert people go in here: scripts/people.gd, the art agent's)
+
 	camera = ChaseCamera.new()
 	camera.name = "Camera"
 	camera.worm = worm
@@ -62,6 +66,7 @@ func _ready() -> void:
 	add_child(camera)
 	camera.current = true
 	camera.snap()
+	props.camera = camera
 
 	var layer := CanvasLayer.new()
 	layer.name = "Controls"

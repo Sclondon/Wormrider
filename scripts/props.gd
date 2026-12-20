@@ -3,9 +3,9 @@ extends Node3D
 ## The harvesters and the flyers (models by the art agent: `tools/build_harvester.py`, `tools/build_ornithopter.py`;
 ## second designs, 2026-12-20: austere far-future ceramic), a handful at a time round the player.
 ##
-## - Harvesters: two at a time, each a ceramic halo 152 m across on four tusk legs with a core on a stem from the
-##   sand. Put down 450-650 m off, ahead and to one side, wherever the desert is dune sea or short sand (so a thing
-##   that size never appears close by); taken away past 1000 m. They walk forward at `WALK` m/s while `walk` plays
+## - Harvesters: two at a time, each a ceramic halo (76 m across as drawn, half the model) on four tusk legs with a
+##   core on a stem from the sand. Put down 300-450 m off, ahead and to one side, wherever the desert is dune sea or
+##   short sand (so a thing that size never appears close by); taken away past 700 m. They walk forward at `WALK` m/s while `walk` plays
 ##   (that speed keeps the feet planted), stopping now and then to stand and `work`. The root sits on the sand under
 ##   the middle (eased). The stem's foot leaves a furrow (an ordinary sand trail; nothing glows on the sand).
 ## - Flyers: four at a time, 15-40 m over the sand, their blades rippling (`flap`), banking into their turns: two
@@ -21,16 +21,28 @@ const FLYERS := 4
 const WALK_CLIP := &"walk"
 const WORK_CLIP := &"work"
 const FLAP := &"flap"
-## Metres a second while `walk` plays: what keeps its feet planted (the art agent's number).
-const WALK := 2.0
-## A lower leg, from its bone down to the foot, and how thick it is (the art agent's numbers).
+## The harvester is drawn at half its model's size (the user, 2026-12-20: "The harvesters are way too big"): the
+## node is scaled, so its rig and clips stay as built; everything measured off the model below is in the model's own
+## metres and scaled with it.
+const SCALE := 0.5
+## Metres a second while `walk` plays: what keeps its feet planted (the art agent's 2 m/s, scaled with the model).
+const WALK := 2.0 * SCALE
+## A lower leg, from its bone down to the foot, and how thick it is (the art agent's numbers, model metres).
 const LEG_LONG := 52.5
 const LEG_RADIUS := 1.25
-## How wide the core's stem is where it stands in the sand.
+## How wide the core's stem is where it stands in the sand (model metres).
 const STEM_RADIUS := 3.0
 ## How far off a harvester is put down, and how far off it is taken away.
-const NEAR := Vector2(450.0, 650.0)
-const GONE := 1000.0
+const NEAR := Vector2(300.0, 450.0)
+const GONE := 700.0
+## The swallow (the user, 2026-12-20: "We need to be able to swallow the harvesters"; how, Claude's pick): the
+## player's worm coming up under a harvester (breaching within `SWALLOW_REACH` m of its middle) or diving under its
+## middle takes it. A set piece of `SWALLOW_TIME` s: the mouth held wide, its plates swelling; the harvester tips,
+## shrinks and is dragged down into the sand at the mouth; a big ring of sand at the start and as it goes under; a
+## short shake. Then it is gone, and another is put down far off `BACK_AFTER` s later. No score, no words.
+const SWALLOW_REACH := 30.0
+const SWALLOW_TIME := 2.6
+const BACK_AFTER := 25.0
 
 var desert: Desert
 var player: Worm
@@ -39,6 +51,8 @@ var _harvesters: Array[Dictionary] = []
 var _flyers: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
 var _clock := 0.0
+## The camera, to shake when something is swallowed (Main sets it).
+var camera: ChaseCamera
 
 
 func start() -> void:
@@ -47,6 +61,7 @@ func start() -> void:
 	for k in (HARVESTERS if harvester_scene else 0):
 		var node: Node3D = harvester_scene.instantiate()
 		node.name = "Harvester%d" % k
+		node.scale = Vector3.ONE * SCALE
 		add_child(node)
 		var skeleton := node.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 		# its lower legs, each with a collider
@@ -58,7 +73,7 @@ func start() -> void:
 		var mesh := node.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 		var box := mesh.get_aabb()
 		var h := {node = node, skeleton = skeleton, feet = feet, anim = _loop(node, WALK_CLIP), walking = true,
-				trail = StringName("stem_%d" % k), yaw = 0.0, under = box.position.y + box.size.y * 0.4,
+				trail = StringName("stem_%d" % k), yaw = 0.0, swallowed = -1.0, gone = 0.0, under = (box.position.y + box.size.y * 0.4) * SCALE,
 				clock = _rng.randf() * 30.0}
 		_harvesters.append(h)
 		_place_harvester(h, k)
@@ -71,7 +86,7 @@ func start() -> void:
 		if anim and anim.current_animation != "":
 			anim.seek(_rng.randf() * anim.current_animation_length, true)
 		var flyer := {node = node, at = Vector3.ZERO, yaw = 0.0, bank = 0.0, height = _rng.randf_range(15.0, 40.0),
-				circle = k < 2, centre = Vector3.ZERO, radius = _rng.randf_range(110.0, 150.0) if k < 2 else 80.0,
+				circle = k < 2, centre = Vector3.ZERO, radius = _rng.randf_range(60.0, 90.0) if k < 2 else 80.0,
 				angle = _rng.randf() * TAU, speed = _rng.randf_range(14.0, 19.0), wander = _rng.randf() * 50.0}
 		_flyers.append(flyer)
 		_place_flyer(flyer, k)
@@ -126,7 +141,8 @@ func _leg_collider(skeleton: Skeleton3D, bone: int) -> void:
 # Where a lower leg meets the sand: its bone, LEG_LONG on down its +Y.
 func _foot(skeleton: Skeleton3D, bone: int) -> Vector3:
 	var pose := skeleton.global_transform * skeleton.get_bone_global_pose(bone)
-	return pose.origin + pose.basis.y.normalized() * LEG_LONG
+	# (the bone's +Y carries the node's scale, so this is in the world's metres)
+	return pose.origin + pose.basis.y * LEG_LONG
 
 
 func _country_ok(x: float, z: float) -> bool:
@@ -166,6 +182,21 @@ func _process(delta: float) -> void:
 		var h := _harvesters[k]
 		var node: Node3D = h.node
 		var at := node.global_position
+		if h.gone > 0.0:
+			# swallowed: back, far off, after a while
+			h.gone -= delta
+			if h.gone <= 0.0:
+				node.visible = true
+				node.scale = Vector3.ONE * SCALE
+				node.rotation = Vector3.ZERO
+				_place_harvester(h, k)
+			continue
+		if h.swallowed >= 0.0:
+			_swallowing(h, delta)
+			continue
+		if _comes_up_under(Vector2(at.x, at.z)):
+			_swallow(h)
+			continue
 		if Vector2(at.x, at.z).distance_to(me) > GONE:
 			_place_harvester(h, k)
 			continue
@@ -181,7 +212,7 @@ func _process(delta: float) -> void:
 		node.global_position = at
 		# the stem's furrow, where it stands in the sand
 		if desert.ground:
-			desert.ground.trail(h.trail, Vector3(at.x, desert.height_at(at.x, at.z), at.z), STEM_RADIUS, 0.05, 0.6)
+			desert.ground.trail(h.trail, Vector3(at.x, desert.height_at(at.x, at.z), at.z), STEM_RADIUS * SCALE, 0.05, 0.6)
 	for k in _flyers.size():
 		var flyer := _flyers[k]
 		var at: Vector3 = flyer.at
@@ -213,17 +244,71 @@ func _process(delta: float) -> void:
 		fnode.global_transform = Transform3D(Basis(Vector3.UP, flyer.yaw) * Basis(Vector3.FORWARD, flyer.bank), at)
 
 
+# Whether the player's worm is taking one standing at `middle`: breaching or diving with its head near the middle.
+func _comes_up_under(middle: Vector2) -> bool:
+	if not (player.airborne or player.diving):
+		return false
+	return Vector2(player.head.x, player.head.z).distance_to(middle) < SWALLOW_REACH
+
+
+func _swallow(h: Dictionary) -> void:
+	h.swallowed = 0.0
+	h.from = (h.node as Node3D).global_position
+	var ground := desert.ground
+	if ground:
+		ground.spray.ring(h.from, 22.0, 260, ground.spray_colour, 1.2)
+	if camera:
+		camera.shake(1.6)
+	# its flyers leave it
+	for flyer in _flyers:
+		if flyer.circle and (flyer.centre as Vector3).distance_to(h.from) < 200.0:
+			flyer.circle = false
+
+
+# The set piece, a frame of it.
+func _swallowing(h: Dictionary, delta: float) -> void:
+	h.swallowed += delta
+	var t: float = clampf(h.swallowed / SWALLOW_TIME, 0.0, 1.0)
+	var node: Node3D = h.node
+	# the mouth: wide at once, swelling to the middle of it, easing as it closes over
+	player.maw = sin(PI * minf(t * 1.4, 1.0))
+	# dragged to the mouth and down into the sand, tipping towards the worm, shrinking as it goes
+	var mouth := player.head
+	var pull := t * t * (3.0 - 2.0 * t)
+	var at: Vector3 = (h.from as Vector3).lerp(mouth, pull)
+	at.y = lerpf((h.from as Vector3).y, desert.height_at(at.x, at.z) - 40.0 * SCALE * 2.0, t * t)
+	node.global_position = at
+	var toward := Vector3(mouth.x - at.x, 0.0, mouth.z - at.z)
+	var tilt_axis := Vector3.UP.cross(toward.normalized()) if toward.length() > 0.1 else Vector3.RIGHT
+	node.global_basis = Basis(tilt_axis, deg_to_rad(40.0) * pull) * Basis(Vector3.UP, h.yaw)
+	node.scale = Vector3.ONE * SCALE * lerpf(1.0, 0.25, pull)
+	var ground := desert.ground
+	if ground:
+		ground.spray.kick(Vector3(at.x, desert.height_at(at.x, at.z), at.z), Vector3.UP * 10.0, 14, 1.5, ground.spray_colour, 0.7)
+	if t >= 1.0:
+		if ground:
+			ground.spray.ring(Vector3(at.x, desert.height_at(at.x, at.z), at.z), 16.0, 180, ground.spray_colour, 1.0)
+		if camera:
+			camera.shake(0.8)
+		player.maw = 0.0
+		node.visible = false
+		h.swallowed = -1.0
+		h.gone = BACK_AFTER
+
+
 ## Where a worm's head at `at`, `radius` wide, must go to be clear of the harvesters' legs and stems.
 func push(at: Vector3, radius: float) -> Vector3:
 	for h in _harvesters:
+		if h.gone > 0.0 or h.swallowed >= 0.0:
+			continue
 		var skeleton: Skeleton3D = h.skeleton
 		var node: Node3D = h.node
 		if at.y > node.global_position.y + h.under:
 			continue
-		var posts: Array[Vector3] = [Vector3(node.global_position.x, node.global_position.z, STEM_RADIUS)]
+		var posts: Array[Vector3] = [Vector3(node.global_position.x, node.global_position.z, STEM_RADIUS * SCALE)]
 		for foot: int in h.feet:
 			var p := _foot(skeleton, foot)
-			posts.append(Vector3(p.x, p.z, LEG_RADIUS * 1.6))
+			posts.append(Vector3(p.x, p.z, LEG_RADIUS * 1.6 * SCALE))
 		for post in posts:
 			var d := Vector2(at.x - post.x, at.z - post.y)
 			var reach := post.z + radius

@@ -13,6 +13,9 @@ Later the same day, after playing it:
 - "There should be different \"biomes\" a dune sea, short sandy, salt flats, red sand stone rock outcroppings".
 - "Lets add other worms as well".
 - After the spade head: "I like the tri fold mouth more" (a three-part mouth back, our own way, joined properly).
+- "The harvesters are way too big, and the worms too small"; "The rock formations need to more otherworldly";
+  "We need to be able to swallow the harvesters, and there should be people in suits running about the desert and
+  stuff" (people: the art agent's `scripts/people.gd`, a line to come in `main.gd` where marked).
 - The coordinator, after a turntable of the old worm: the petals floated off the body when open, and a three-petal
   mouth with rings of teeth read as a copy of a famous film's worm. Redesign the head; less plain body.
 - Spice harvesters and ornithopters (concepts, then models, then redesigned as weird far-future sci-fi): made by the
@@ -30,7 +33,13 @@ planet (a new spherical ground replacing most of SandGround). Nothing built.
 - Godot 4.8 (what is installed), GL Compatibility, Jolt, **phone first** (portrait 390x844, then landscape and desktop),
   every control on screen with keys and a pad as extras.
 - First playable scope: ride, steer, boost, dive, breach. No score, menus, story or sounds.
-- The worm's design: 60 m long, 3 m in radius, armour plates 1.8 m long overlapping backwards, two low ridges along
+- **Sizes (2026-12-20, coordinator's defaults after the user's "worms too small")**: the player's worm is drawn at
+  `size` 2 (about 120 m long, 6 m in radius; the node is scaled, the rig and `gape` untouched); everything measured
+  off it scales (path step, rider's spot, spray, rock and leg pushes). Speeds scale with the square root of size
+  (cruise about 27 m/s, boost 45), the breach climb too. The rider stays his size; the chase camera sits further
+  back and up on a big worm. Wild worms are 1.24-1.56. The harvester is drawn at half its model (`Props.SCALE`,
+  halo about 76 m, about 52 m tall), its walk 1 m/s. The dunes were not rescaled (they still read).
+- The worm's design (the model, at size 1): 60 m long, 3 m in radius, armour plates 1.8 m long overlapping backwards, two low ridges along
   the back with the rider standing in the channel between, a darker saddle band every sixth plate carrying a strip of
   worn engraved marks, weathered ochre. Speeds: 19 m/s cruising, 32 boosting; turns 0.75 rad/s.
 - **The head (2026-12-20, third design, after the user's "I like the tri fold mouth more")**: the head is one
@@ -51,15 +60,15 @@ planet (a new spherical ground replacing most of SandGround). Nothing built.
 - **Biomes**: four in a 2 x 2 checker over the repeating 768 m square (each about 384 m, some 20 s of riding), borders
   bent by repeating noise, blended over about 140 m. The start is in the dune sea. Short sandy: low linked crescents
   0.8-2.6 m. Salt flats: nearly level, the sand painted DIRT (its colour set to salt white) and PACKED. Red rock: red
-  sand, gentle rolls, 5 mesas, 12 spires, 22 outcrops.
+  sand, gentle rolls, and the second set of rocks (below).
 - **A worm at a rock is turned aside** along the rock's foot (it can't swim through stone); it is not stopped and
   doesn't dive under. The camera is pushed out of rocks too.
-- **Wild worms**: three at a time, 0.62-0.78 the player's size, in a dusk, a pale and the plain skin (the picture
-  swapped on a copy of the imported material, no shader). Put down 160-260 m ahead and to the side, taken away past
-  420 m. They wander, dive 10 s in 40, breach every 23 s or so; they don't hunt. They steer away from any worm body
-  within 45 m and, if still closer than both radii, their head is pushed out; the player's worm is never pushed.
+- **Wild worms**: three at a time, 0.62-0.78 the player's size (1.24-1.56 in model terms), in a dusk, a pale and the plain skin (the picture
+  swapped on a copy of the imported material, no shader). Put down 260-400 m ahead and to the side, taken away past
+  650 m. They wander, dive 10 s in 40, breach every 23 s or so; they don't hunt. They steer away from any worm body
+  within 90 m and, if still closer than both radii, their head is pushed out; the player's worm is never pushed.
 - **Harvesters and flyers placed** (scripts/props.gd): two harvesters in the dune sea and short sand, put down
-  450-650 m off (a 152 m machine must not pop in close) and taken away past 1000 m; they walk at 2 m/s with `walk`
+  300-450 m off and taken away past 700 m; they walk at 1 m/s (2 m/s in model metres) with `walk`
   for 40 s, then stand and `work` for 12 s; the stem's foot leaves an ordinary furrow (nothing glows on the sand: that
   would need a shader). Four flyers 15-40 m up, two circling the harvesters outside their legs, two wandering ahead.
   **Worms pass under the halo, between the legs**; each leg and the stem turn a worm aside as a rock does, and each
@@ -70,6 +79,25 @@ planet (a new spherical ground replacing most of SandGround). Nothing built.
   fog with the wind).
 - The dunes: one 768 m square of mixed dunes repeating for ever; the world is moved back a square when the head leaves it.
 - Button symbols and look: dark discs with a sand-gold rim, drawn in code (no font glyphs, no words).
+
+### Red rock, second set (2026-12-20, after "The rock formations need to more otherworldly"; shapes Claude's pick)
+
+`tools/build_rocks.py`: an arch (48 m between its feet, its underside about 18 m up: the worm goes through), a
+leaning blade 60 m, a mushroom hoodoo 36 m, a needle 72 m, a stack of four balanced stones, a huge curved horn 58 m
+rising and arching over; 4/5/7/8/6/3 of them. Swept closed tubes, 0 inside-out faces, seen from four sides and
+above. Painted strata by height (deep reds with bone, violet and rust beds, dark lines between, varnish streaks),
+the same beds on every rock. Colliders are each rock's exact shape (an arch is open under); worms are turned aside
+only at each kind's posts in the sand (`Rocks.KINDS`), so they thread arches. At least 20 m between rocks' clear
+rings. Retired, kept: `art/build_rocks_v1.py`, `art/rocks_v1.blend`, `art/rocks_v1.glb`, `art/rock_skin_v1.png`.
+
+### Swallowing a harvester (2026-12-20, how is Claude's pick)
+
+A set piece, as games do eat-the-big-thing moves: the player's worm breaching or diving with its head within 30 m
+of a harvester's middle takes it. 2.6 s: the mouth held wide and its three plates swelling to half as big again
+(`Worm.maw`, bone scale on `lip_*`); the harvester tips 40 degrees towards the mouth, shrinks to a quarter and is
+dragged to the head and down under the sand (moved in code, no keyed `collapse` yet: ask the art agent if it
+should buckle); a ring of sand at the start and as it goes under, spray all the way, a camera shake. Its circling
+flyers wander off. It comes back far off 25 s later. No score, no words; wild worms don't swallow.
 
 ### Harvester and flyer (2026-12-20, second designs)
 
@@ -175,6 +203,11 @@ Known rough edges then (both since fixed: the petals are gone, the far dunes dar
 far dunes washed out pale. Still: the sand spray off the bow is hard to see from the chase camera.
 
 ## Tests owed (the user's rule: no test batteries while the game is still being shaped)
+
+- The bigger round (sizes, rocks, swallow): smoke passes (body worst -0.42 m to its riding height, camera 4.2 m over
+  the sand and 2.4 m outside the skin, a wild worm touched the player's skin: -0.3 m). Seen: one riding picture at
+  phone size, one with a harvester, one in the red rock, a 2.6 s swallow. Owed: a worm threading an arch; the
+  swallow from a dive and from the side; frame rate in the rocks (47 posts, 33 rocks x 9) on a phone.
 
 - In a real browser: frame rate and load time (it was loaded once in Chrome on 2026-12-20: it starts and draws, no
   console errors), and on a real phone.

@@ -51,6 +51,9 @@ var airborne := false
 ## 0..1: how far the next breach has come back.
 var breach_ready := 1.0
 var gape := 0.0
+## Above 0 while it swallows something big: the mouth is held wide open and its three plates swell (1: half as big
+## again). Props sets it.
+var maw := 0.0
 
 var _climb := 0.0
 ## Where its middle rides under the sand now: eased between the riding and diving depths.
@@ -75,10 +78,12 @@ var _player: AnimationPlayer
 var _bind: Array[Transform3D] = []
 var _bones: Array[int] = []
 var _spray_clock := 0.0
+var _lips_swelled := false
 
 
 func _ready() -> void:
 	scale = Vector3.ONE * size
+	speed = cruise()
 	_head_trail = StringName("worm_head_%d" % get_instance_id())
 	_tail_trail = StringName("worm_tail_%d" % get_instance_id())
 	var model: Node3D = (load(MODEL) as PackedScene).instantiate()
@@ -106,9 +111,9 @@ func settle(at: Vector2, yaw: float) -> void:
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	_points.clear()
 	_banks.clear()
-	var count := int((GAP * BONES + 10.0) / STEP)
+	var count := int((GAP * size * BONES + 10.0) / _step())
 	for k in count:
-		var back := (count - 1 - k) * STEP
+		var back := (count - 1 - k) * _step()
 		_points.append(Vector3(at.x, 0.0, at.y) - forward * back)
 		_banks.append(0.0)
 	_depth = RIDE_DEPTH * size
@@ -125,7 +130,7 @@ func breach() -> void:
 		return
 	airborne = true
 	breach_ready = 0.0
-	_climb = LEAP_FROM_DIVE if diving else LEAP
+	_climb = (LEAP_FROM_DIVE if diving else LEAP) * sqrt(size)
 	var ground := desert.height_at(head.x, head.z)
 	desert.ground.spray.ring(Vector3(head.x, ground, head.z), 9.0, 60, desert.ground.spray_colour, 0.35)
 	breached.emit(head)
@@ -136,6 +141,21 @@ func shift(by: Vector3) -> void:
 	for k in _points.size():
 		_points[k] += by
 	head += by
+
+
+## Its cruising and boosting speeds: a bigger worm is faster (with the square root of its size, so it still feels
+## quick for its length without running away from everything).
+func cruise() -> float:
+	return CRUISE * sqrt(size)
+
+
+func boost_speed() -> float:
+	return BOOST * sqrt(size)
+
+
+## How far apart the points of its path are: a bigger worm keeps them as far apart for its size.
+func _step() -> float:
+	return STEP * size
 
 
 ## Where its middle rides under the sand just now (eased between riding and diving).
@@ -149,8 +169,8 @@ func forward() -> Vector3:
 
 ## The frame the rider stands in: on top of its back, 7.5 m behind the head, -Z the way it goes.
 func rider_frame() -> Transform3D:
-	var frame := frame_at(RIDER_BACK)
-	return frame.translated_local(Vector3(0.0, RADIUS * 0.97, 0.0))
+	var frame := frame_at(RIDER_BACK * size)
+	return frame.translated_local(Vector3(0.0, RADIUS * size * 0.97, 0.0))
 
 
 func _process(delta: float) -> void:
@@ -158,8 +178,8 @@ func _process(delta: float) -> void:
 		return
 	delta = minf(delta, 0.05)
 	heading -= steer * TURN * delta * (0.6 if airborne else 1.0)
-	speed = move_toward(speed, BOOST if boost else CRUISE, (14.0 if boost else 8.0) * delta)
-	_bank = lerpf(_bank, -steer * 0.22 * speed / CRUISE, 1.0 - exp(-3.0 * delta))
+	speed = move_toward(speed, boost_speed() if boost else cruise(), (14.0 if boost else 8.0) * sqrt(size) * delta)
+	_bank = lerpf(_bank, -steer * 0.22 * speed / cruise(), 1.0 - exp(-3.0 * delta))
 	var step := forward() * speed * delta
 	head.x += step.x
 	head.z += step.z
@@ -199,10 +219,10 @@ func _process(delta: float) -> void:
 	# the path: where the head went over the ground (x, z), and in y how far it was over its riding height then
 	# (0 all the time it is on the sand; the breach's arc while it is in the air)
 	var last := _points[-1]
-	if Vector2(last.x - head.x, last.z - head.z).length() >= STEP:
+	if Vector2(last.x - head.x, last.z - head.z).length() >= _step():
 		_points.append(Vector3(head.x, _head_lift, head.z))
 		_banks.append(_bank)
-		var keep := int((GAP * BONES + 12.0) / STEP)
+		var keep := int((GAP * size * BONES + 12.0) / _step())
 		while _points.size() > keep:
 			_points.pop_front()
 			_banks.pop_front()
@@ -266,7 +286,7 @@ func bone_in_air(i: int) -> bool:
 
 
 func _bank_along(back: float) -> float:
-	var k := clampi(_banks.size() - 1 - int(back / STEP), 0, _banks.size() - 1)
+	var k := clampi(_banks.size() - 1 - int(back / _step()), 0, _banks.size() - 1)
 	return _banks[k] if back > 0.5 else _bank
 
 
@@ -283,7 +303,13 @@ func _pose() -> void:
 		_skeleton.set_bone_pose_scale(_bones[i], Vector3.ONE)
 	if _player:
 		# the clip opens over its first half and shuts over its second; hold it at how open it is
-		_player.seek(gape * 0.5 * _player.current_animation_length, true)
+		_player.seek(maxf(gape, minf(maw * 3.0, 1.0)) * 0.5 * _player.current_animation_length, true)
+	if maw > 0.0 or _lips_swelled:
+		_lips_swelled = maw > 0.0
+		for k in 3:
+			var lip := _skeleton.find_bone("lip_%d" % k)
+			if lip >= 0:
+				_skeleton.set_bone_pose_scale(lip, Vector3.ONE * (1.0 + 0.5 * maw))
 
 
 func _sand(delta: float) -> void:
@@ -299,7 +325,7 @@ func _sand(delta: float) -> void:
 		var right := Vector3(-f.z, 0.0, f.x)
 		var lift := 3.0 + speed * 0.18
 		for side: float in [-1.0, 1.0]:
-			var at := head + right * side * RADIUS * size * 0.95 + f * 1.0
+			var at := head + right * side * RADIUS * size * 0.95 + f * size
 			at.y = desert.height_at(at.x, at.z) + 0.1
 			var throw := right * side * (2.5 + speed * 0.12) + Vector3.UP * lift + f * speed * 0.35
 			ground.spray.kick(at, throw, 9 if boost else 6, 0.6, ground.spray_colour, 0.3)

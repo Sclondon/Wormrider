@@ -79,6 +79,6 @@ cp art/worm_skin.png models/worm_worm_skin.png                                  
 Secret, early-access cart (no scores): type **WORM** into WaysideOS on scareathon.rip / waysidestation.com. Build
 served from GitHub Pages: https://sclondon.github.io/Wormrider/build/index.html (repo Sclondon/Wormrider, public).
 Cart added in site PR #291 (merged 2026-12-20), `?v=185271c`; second round (biomes, wild worms, new head,
-harvesters and flyers) in PR #292, `?v=85b1486`; the three-plate head in PR #293. Export: `"$G" --headless --path . --export-release "Web"
+harvesters and flyers) in PR #292, `?v=85b1486`; the three-plate head, bigger worms, new rocks and the swallow in PR #293. Export: `"$G" --headless --path . --export-release "Web"
 build/index.html`; film: `tests/attract.gd` under Movie Maker at 480x810 (temporary `override.cfg`, deleted after),
 three 16 s columns side by side.

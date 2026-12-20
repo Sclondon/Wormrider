@@ -16,6 +16,12 @@ var desert: Desert
 var target: Node3D
 
 var _yaw := 0.0
+var _shake := 0.0
+
+
+## A short shake (a swallow): `amount` metres at first, dying away over about a second.
+func shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
 
 
 func _ready() -> void:
@@ -36,16 +42,19 @@ func _process(delta: float) -> void:
 	var wanted := clear(_wanted(), SAND_AIM, BODY_AIM)
 	global_position = clear(global_position.lerp(wanted, 1.0 - exp(-5.0 * delta)), SAND_MIN, BODY_MIN)
 	_aim()
+	if _shake > 0.01:
+		_shake = move_toward(_shake, 0.0, delta * 1.2)
+		global_position += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake
 	var upright := get_viewport().get_visible_rect().size.aspect() < 1.0
 	keep_aspect = Camera3D.KEEP_HEIGHT
-	var want_fov := (80.0 if upright else 60.0) + (worm.speed - Worm.CRUISE) * 0.35
+	var want_fov := (80.0 if upright else 60.0) + (worm.speed - worm.cruise()) * 0.25
 	fov = lerpf(fov, want_fov, 1.0 - exp(-3.0 * delta))
 
 
 ## `p` moved out of the worm and out of any rock (each bone's middle at least its radius and `body` away; pushed out and up) and up over
 ## the sand (`sand` over it).
 func clear(p: Vector3, sand: float, body: float) -> Vector3:
-	var reach := Worm.RADIUS + body
+	var reach := Worm.RADIUS * worm.size + body
 	for pass_ in 2:
 		for c in worm.centres:
 			var out := p - c
@@ -63,15 +72,16 @@ func clear(p: Vector3, sand: float, body: float) -> Vector3:
 func clearance() -> Vector2:
 	var to_body := INF
 	for c in worm.centres:
-		to_body = minf(to_body, global_position.distance_to(c) - Worm.RADIUS)
+		to_body = minf(to_body, global_position.distance_to(c) - Worm.RADIUS * worm.size)
 	return Vector2(global_position.y - desert.height_at(global_position.x, global_position.z), to_body)
 
 
 func _wanted() -> Vector3:
 	var back := Vector3(sin(_yaw), 0.0, cos(_yaw))
 	var upright := get_viewport().get_visible_rect().size.aspect() < 1.0
-	var distance := (10.5 if upright else 9.5) + (worm.speed - Worm.CRUISE) * 0.12
-	return target.global_position + back * distance + Vector3.UP * 4.2
+	# back and up more on a big worm: enough of its back and head in view, the rider still a clear figure
+	var distance := (10.5 if upright else 9.5) * (0.55 + 0.45 * worm.size) + (worm.speed - worm.cruise()) * 0.1
+	return target.global_position + back * distance + Vector3.UP * 4.2 * (0.5 + 0.5 * worm.size)
 
 
 func _aim() -> void:

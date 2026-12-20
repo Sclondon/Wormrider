@@ -5,16 +5,19 @@ extends Node3D
 ## picture swapped: no shader of their own). They wander, ride the surface, dive, breach now and then and plough
 ## furrows like the player's. They don't hunt and nothing scores.
 ##
-## - Kept near: each is put down 160-260 m off, ahead of the player and to one side, and taken away and put down
-##   again when it falls more than 420 m behind.
-## - Cheap far off: posed every other frame past 150 m, every third past 280 m.
+## - Kept near: each is put down 260-400 m off, ahead of the player and to one side, and taken away and put down
+##   again when it falls more than 650 m behind.
+## - Cheap far off: posed every other frame past 200 m, every third past 400 m.
 ## - Not through one another (Claude's pick): a wild worm steers away from the player's worm and from the others when
-##   it comes within 45 m of any of their segments, and if it still gets closer than their two radii its head is
+##   it comes within 90 m of any of their segments, and if it still gets closer than their two radii its head is
 ##   pushed out. The player's worm is never pushed: it is the one being steered by a person.
 
 const COUNT := 3
+## How near another worm's body a wild one turns away, metres.
+const KEEP := 90.0
 const SKINS := ["res://models/worm_skin_dusk.png", "res://models/worm_skin_pale.png", ""]
-const SIZES := [0.62, 0.78, 0.7]
+## Their sizes: 0.62-0.78 of the player's worm (which is 2).
+const SIZES := [1.24, 1.56, 1.4]
 
 var desert: Desert
 var player: Worm
@@ -54,10 +57,10 @@ func _dress(worm: Worm, skin: String) -> void:
 # Down somewhere off ahead and to one side of the player, heading across its way.
 func _place(worm: Worm, k: int) -> void:
 	var ahead := player.heading + (1.0 if k % 2 == 0 else -1.0) * _rng.randf_range(0.5, 1.4)
-	var far := _rng.randf_range(160.0, 260.0)
+	var far := _rng.randf_range(260.0, 400.0)
 	var at := Vector2(player.head.x, player.head.z) + Vector2(-sin(ahead), -cos(ahead)) * far
 	worm.settle(at, ahead + _rng.randf_range(-1.2, 1.2))
-	worm.speed = Worm.CRUISE * _rng.randf_range(0.6, 0.85)
+	worm.speed = worm.cruise() * _rng.randf_range(0.6, 0.85)
 
 
 func _process(delta: float) -> void:
@@ -68,10 +71,10 @@ func _process(delta: float) -> void:
 		var worm := worms[k]
 		var to_player := Vector2(worm.head.x - player.head.x, worm.head.z - player.head.z)
 		var far := to_player.length()
-		if far > 420.0:
+		if far > 650.0:
 			_place(worm, k)
 			continue
-		worm.pose_every = 1 if far < 150.0 else (2 if far < 280.0 else 3)
+		worm.pose_every = 1 if far < 200.0 else (2 if far < 400.0 else 3)
 		# wander: a slow, changing weave
 		var t := _clock + _wander[k]
 		var steer := sin(t * 0.21) * 0.6 + sin(t * 0.57 + 1.3) * 0.3
@@ -93,7 +96,7 @@ func _process(delta: float) -> void:
 		_push_out(worm, player)
 
 
-# Which way, and how much, `worm` should keep from `other`'s body: from the nearest segment within 45 m.
+# Which way, and how much, `worm` should keep from `other`'s body: from the nearest segment within KEEP.
 func _away(worm: Worm, other: Worm) -> Vector2:
 	var nearest := INF
 	var from := Vector2.ZERO
@@ -104,9 +107,9 @@ func _away(worm: Worm, other: Worm) -> Vector2:
 		if l < nearest:
 			nearest = l
 			from = d
-	if nearest > 45.0 or nearest < 0.001:
+	if nearest > KEEP or nearest < 0.001:
 		return Vector2.ZERO
-	return from / nearest * (45.0 - nearest)
+	return from / nearest * (KEEP - nearest)
 
 
 # The last word: its head never goes inside the other's body.
