@@ -29,8 +29,9 @@ Several fingers at once work; a finger slid from one button to another moves the
 - `scripts/rocks.gd` (`Rocks`): mesas, spires and outcrops from `models/rocks.glb` in the red country, a MultiMesh
   per kind over the square and the eight round it, each with a convex collider; `push` turns worms (and the camera)
   aside at a rock.
-- `scripts/props.gd` (`Props`): the harvesters (walking, hose furrow, legs that turn worms aside) and the flapping
-  kites, a few at a time round the player; reads feet, hose and size from the models.
+- `scripts/props.gd` (`Props`): the harvesters (a 152 m ceramic halo on four legs, walking and working, a furrow
+  from the stem, legs that turn worms aside) and the blade-winged flyers, a few at a time round the player
+  (`models/harvester.glb`, `models/ornithopter.glb`, built by `tools/build_harvester.py`, `tools/build_ornithopter.py`).
 - `scripts/wild_worms.gd` (`WildWorms`): three smaller wild worms in other skins, kept 160-420 m round the player:
   wander, dive, breach, steer clear of the player's worm and each other.
 - `scripts/worm.gd` (`Worm`): the worm. (Also the wild ones, with `size`.) Every point of the body rides at
@@ -60,7 +61,7 @@ cp art/worm_skin.png models/worm_worm_skin.png                                  
 "$G" --headless --path . --import
 "$G" --headless --path . --audio-driver Dummy --fixed-fps 60 -s res://tests/smoke.gd </dev/null
 "$G" --headless --path . --audio-driver Dummy -s res://tools/winding_check.gd </dev/null      # every .glb in models/ wound right
-"$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tests/shot.gd -- --out=<dir> [--wait=6] [--breach=3] [--name=x] [--at=x,z,yaw] [--wild]
+"$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tests/shot.gd -- --out=<dir> [--wait=6] [--breach=3] [--name=x] [--at=x,z,yaw] [--wild] [--props]
 "$G" --path .                                                                    # play
 ```
 
@@ -70,7 +71,7 @@ cp art/worm_skin.png models/worm_worm_skin.png                                  
   the sand by 4 m, the rider stayed on, the body stayed within 0.6 m of its riding height wherever it was not in a
   breach, and the camera kept 1 m off the sand and outside the worm. Prints those numbers and how close a wild worm came.
 - `tests/shot.gd`: one picture after a few seconds of the autopilot (`--breach=<s>` to breach at that time, `--at=x,z,yaw` to start
-  somewhere, e.g. in a biome, `--wild` to put a wild worm breaching ahead).
+  somewhere, e.g. in a biome, `--wild` to put a wild worm breaching ahead, `--props` a harvester and a flyer ahead).
 - Tests still owed are listed in `CLAUDE.md`.
 
 ## On the arcade

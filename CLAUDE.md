@@ -14,7 +14,8 @@ Later the same day, after playing it:
 - "Lets add other worms as well".
 - The coordinator, after a turntable of the old worm: the petals floated off the body when open, and a three-petal
   mouth with rings of teeth read as a copy of a famous film's worm. Redesign the head; less plain body.
-- Desert harvesters: asked for; another agent is making the model (`tools/build_harvester.py`, `models/harvester.glb`).
+- Spice harvesters and ornithopters (concepts, then models, then redesigned as weird far-future sci-fi): made by the
+  art agent, placed here.
 
 **Tabled** (the user, 2026-12-20: "Meh lets table that idea for now"): the world as "a giant sphere". The options
 were A, curve the flat world when drawn (the sand's `curved` setting plus the wrapping world), or B, a real round
@@ -53,44 +54,41 @@ planet (a new spherical ground replacing most of SandGround). Nothing built.
   swapped on a copy of the imported material, no shader). Put down 160-260 m ahead and to the side, taken away past
   420 m. They wander, dive 10 s in 40, breach every 23 s or so; they don't hunt. They steer away from any worm body
   within 45 m and, if still closer than both radii, their head is pushed out; the player's worm is never pushed.
-- **Harvesters and kites placed** (scripts/props.gd): two harvesters walking in the dune sea and short sand, put down
-  180-300 m ahead and taken away past 480 m, their hoses leaving an ordinary furrow (not a glowing one: that would need
-  a shader of its own); four kites 15-40 m up, two circling the harvesters, two wandering ahead. Baskets empty (a seated
-  boy in each was the coordinator's "only if cheap": three more skinned figures on a phone is not cheap). **Worms
-  pass under a harvester, between its legs**; each leg turns a worm aside as a rock does and has a capsule collider
-  riding on its bone. Nothing about the models is hard-coded (feet, hose, hull height read from the model; clips by
-  name, else the first clip), since the models are being redesigned.
+- **Harvesters and flyers placed** (scripts/props.gd): two harvesters in the dune sea and short sand, put down
+  450-650 m off (a 152 m machine must not pop in close) and taken away past 1000 m; they walk at 2 m/s with `walk`
+  for 40 s, then stand and `work` for 12 s; the stem's foot leaves an ordinary furrow (nothing glows on the sand: that
+  would need a shader). Four flyers 15-40 m up, two circling the harvesters outside their legs, two wandering ahead.
+  **Worms pass under the halo, between the legs**; each leg and the stem turn a worm aside as a rock does, and each
+  lower leg carries a capsule collider (52.5 m, 1.25 m radius). Legs are found by bone name (`*_lower`), clips by
+  name or else the first clip.
 - Far dunes: the haze is a dusty tan darker than lit sand (0.72, 0.62, 0.52), fog density 0.0009 not touching the
   sky, exposure 0.9, the sun lower (24 degrees) so dunes have a shaded side, the breeze at 0.22 (SandWind thickens the
   fog with the wind).
 - The dunes: one 768 m square of mixed dunes repeating for ever; the world is moved back a square when the head leaves it.
 - Button symbols and look: dark discs with a sand-gold rim, drawn in code (no font glyphs, no words).
 
-### Harvester and flapping-wing kite (2026-12-20)
+### Harvester and flyer (2026-12-20, second designs)
 
-After the user's "make concept art for spice harvesters", then "make models and implement them", and their ask for
-ornithopters, which must be our own designs. Concepts (gitignored): `conceptArt/harvester_strider.jpg` and
-`conceptArt/ornithopter_kite.jpg`, each with its prompt beside it. The designs are Claude's picks.
-- Harvester: a boat-like hull on six jointed legs with glowing tanks and a dredging hose, built by
-  `tools/build_harvester.py`. It is 40 x 36 x 41 m with 3.2k triangles. Its action `work` is a 4 s tripod stride on
-  the spot, matched to moving it at 4 m/s.
-- Kite: a bamboo frame on one pair of canvas wings, built by `tools/build_ornithopter.py`. It is 22.6 m across with
-  1.5k triangles. Its action `flap` lasts 1.2 s.
-- How they are built: closed parts lofted in bmesh, each checked for inside-out faces. Each model has one painted atlas
-  and one material, with an emission picture for the harvester's glow. Keyed actions live in the .blend; code only
-  moves them. Shared helpers are in `tools/prop_kit.py`.
-- Rebuilding: after a rebuild, let Godot reimport. The extracted `models/*_colour.jpg` files can go stale (see the
-  worm gotcha).
-
-(Then, the same day: the user wants both redesigned as weird far-future sci-fi, not low-tech; the art agent is
-rebuilding them under the same file names.)
+After the user's "Why do they look lowtech instead of weird dune scifi?", both were redesigned as austere far-future
+machines of seamless matte ceramic. The low-tech walker and bamboo kite are retired as `*_v1` (tools, blends and
+models in `art/`). Concepts (gitignored): `conceptArt/harvester_halo.jpg` and `conceptArt/flyer_comb.jpg`, each
+with its prompt. The designs are Claude's picks.
+- Harvester: a halo 152 m across, 103 m up, on four tusk-like legs, with an inner ring and a glowing core on a stem
+  rising from the sand. Built by `tools/build_harvester.py`, 3.8k triangles. Actions: `work` (6 s, stands) and
+  `walk` (12 s, steps on the spot, matched to 2 m/s).
+- Flyer: an ivory spindle 26 m long with ten blade-wings on each flank. Built by `tools/build_ornithopter.py`, 3.7k
+  triangles. Action: `flap` (0.6 s, a wave running down the blades).
+- How they are built: closed parts lofted or revolved in bmesh (`tools/prop_kit.py`), each checked for inside-out
+  faces. One painted atlas and one material each, with an emission picture for the glow. Keyed actions live in the
+  .blend; code only moves them.
+- Rebuilding: let Godot reimport afterwards. The extracted `models/*_colour.jpg` and `*_glow.jpg` files can go stale.
 
 ## Decisions
 
 ### The worm is one skinned mesh on unparented spine bones, laid along the head's path (Claude's pick)
 
 - **What:** `tools/build_worm.py` makes one mesh weighted to 25 spine bones 2.5 m apart that have no parent bone, plus
-  three lip bones under the head bone. Each frame `Worm._pose` sets every spine bone straight in the skeleton's space
+  one jaw bone (`lip_jaw`) under the head bone. Each frame `Worm._pose` sets every spine bone straight in the skeleton's space
   from the frame at that distance back along the path (pose = S^-1 * W_i * F_i^-1 * Rest_i). The mouth is the Blender
   action `gape`, held at a point of its length (`AnimationPlayer.seek`); its spine tracks (if any) are dropped at load.
 - **Why:** the user's rules: "Characters are animated in Blender", "Models in Blender", code only for what must react
@@ -155,13 +153,13 @@ pushed again to 1.6 m and 1.4 m. No physics: the worm's body is a list of bone c
 
 ## State (2026-12-20, second round)
 
-The user's three fixes, the biomes, the wild worms and the new head are in (not yet pushed when this was written; the
-harvesters are to follow). Measured by the smoke test over 40 s: the body's worst gap to its riding height 0.13 m;
+The user's three fixes, the biomes, the wild worms, the new head, the harvesters and the flyers are in and pushed
+(see README, On the arcade). Measured by the smoke test over 40 s: the body's worst gap to its riding height 0.13 m;
 the camera at least 3.5 m over the sand and 2.2 m outside the worm's skin, including the 3 s after each landing; a
 wild worm no closer than 14.6 m skin to skin. The jaw's back edge stays within 0.11 m of the skin shut and 0.18 m
 open (measured in the build). Seen: one picture per biome and one of a blend (Compatibility renderer), one with a wild
 worm breaching, the new worm and the rocks from several sides; no inside-out faces in either. Every imported model
-in `models/` passes `tools/winding_check.gd` in Godot (worm, rocks, rider, the first harvester and kite).
+in `models/` passes `tools/winding_check.gd` in Godot (worm, rocks, rider, the second harvester and flyer). One picture with a harvester and a flyer in view.
 
 ### Earlier (first round)
 
@@ -183,9 +181,9 @@ far dunes washed out pale. Still: the sand spray off the bow is hard to see from
 - The rider's pose for clipping with the worm's back over a whole sway loop, from all sides, and ropes meeting the
   fists.
 - Wrapping round the square: ride past an edge and check nothing jumps (camera, spray, furrows).
-- Harvesters and kites, once rebuilt: a worm under a hull and turned aside by a leg; the legs' colliders following
-  the stride; feet planted while it walks (the speed matched to the new clip); kites banking; frame rate with them on
-  a phone.
+- Harvesters and flyers: a worm under the halo and turned aside by a leg or the stem; the legs' colliders following
+  the stride; feet planted while it walks at 2 m/s; the walk/work change; flyers banking and circling; frame rate
+  with them on a phone (one picture run read 34-53 fps on desktop with a harvester close: measure).
 - Biomes: ride through every border and check for seams in height or paint; the repeat edge of the square; frame
   rate in the red rock country (39 rocks x 9 copies, 351 colliders) on a phone.
 - Rocks: worm turned aside at each kind from several angles (a mesa's long side, a spire); the camera never inside
