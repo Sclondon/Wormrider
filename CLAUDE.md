@@ -27,11 +27,19 @@ planet (a new spherical ground replacing most of SandGround). Nothing built.
   code WORM, early access, no scores, phone, 9:16; tagline "Ride a sand worm."
 - Godot 4.8 (what is installed), GL Compatibility, Jolt, **phone first** (portrait 390x844, then landscape and desktop),
   every control on screen with keys and a pad as extras.
-- First playable scope: ride, steer, boost, dive, breach. No score, menus, story, sounds or other props.
-- The worm's design: 60 m long, 3 m in radius, armour plates 1.8 m long overlapping backwards, a collar, a three-petal
-  mouth with teeth, weathered ochre. Not any film's worm. Speeds: 19 m/s cruising, 32 boosting; turns 0.75 rad/s.
-- The rider stands surfer-style on the worm's back holding two ropes (Dune's riders stand; the ropes are what he holds
-  on by). He is GameCommon's boy at 1.3 times his size, in a fixed placeholder turn-out (bowl cut, mannequin face,
+- First playable scope: ride, steer, boost, dive, breach. No score, menus, story or sounds.
+- The worm's design: 60 m long, 3 m in radius, armour plates 1.8 m long overlapping backwards, two low ridges along
+  the back with the rider standing in the channel between, a darker saddle band every sixth plate carrying a strip of
+  worn engraved marks, weathered ochre. Speeds: 19 m/s cruising, 32 boosting; turns 0.75 rad/s.
+- **The head (2026-12-20, second design, after the coordinator's turntable): a spade snout**, broad and flattened,
+  its top a shield of weathered stone-bronze panels with a faded pale-green inlay in the grooves (strange, ancient,
+  far-future: a relic, not a cartoon beast), sloping down to a dipped nose; one lower jaw hinged underneath that drops
+  38 degrees in the air, dark glassy pegs along its rim, a dark violet mouth with ridges in its roof. Picked over a
+  sideways beetle jaw and an iris of plates: it reads as a digger from the rider's seat, it has one hinge on the
+  skin (nothing to float off: the jaw's back edge measures within 0.11 m of the skin shut, 0.18 m open), and it is
+  far from the film's three-flap ring of teeth. The first design (three petals) is retired.
+- The rider stands surfer-style on the worm's back holding two ropes (standing is our pick; the ropes are what he
+  holds on by). He is GameCommon's boy at 1.3 times his size, in a fixed placeholder turn-out (bowl cut, mannequin face,
   shirt, dark trousers and braces).
 - Diving keeps the rider on: the worm's back runs just under the sand and he skims on it to the ankles.
 - Breach: up at 17 m/s (22 from a dive), gravity 16, 3 s to come back; the jaw opens in the air.
@@ -45,11 +53,37 @@ planet (a new spherical ground replacing most of SandGround). Nothing built.
   swapped on a copy of the imported material, no shader). Put down 160-260 m ahead and to the side, taken away past
   420 m. They wander, dive 10 s in 40, breach every 23 s or so; they don't hunt. They steer away from any worm body
   within 45 m and, if still closer than both radii, their head is pushed out; the player's worm is never pushed.
+- **Harvesters and kites placed** (scripts/props.gd): two harvesters walking in the dune sea and short sand, put down
+  180-300 m ahead and taken away past 480 m, their hoses leaving an ordinary furrow (not a glowing one: that would need
+  a shader of its own); four kites 15-40 m up, two circling the harvesters, two wandering ahead. Baskets empty (a seated
+  boy in each was the coordinator's "only if cheap": three more skinned figures on a phone is not cheap). **Worms
+  pass under a harvester, between its legs**; each leg turns a worm aside as a rock does and has a capsule collider
+  riding on its bone. Nothing about the models is hard-coded (feet, hose, hull height read from the model; clips by
+  name, else the first clip), since the models are being redesigned.
 - Far dunes: the haze is a dusty tan darker than lit sand (0.72, 0.62, 0.52), fog density 0.0009 not touching the
   sky, exposure 0.9, the sun lower (24 degrees) so dunes have a shaded side, the breeze at 0.22 (SandWind thickens the
   fog with the wind).
 - The dunes: one 768 m square of mixed dunes repeating for ever; the world is moved back a square when the head leaves it.
 - Button symbols and look: dark discs with a sand-gold rim, drawn in code (no font glyphs, no words).
+
+### Harvester and flapping-wing kite (2026-12-20)
+
+After the user's "make concept art for spice harvesters", then "make models and implement them", and their ask for
+ornithopters, which must be our own designs. Concepts (gitignored): `conceptArt/harvester_strider.jpg` and
+`conceptArt/ornithopter_kite.jpg`, each with its prompt beside it. The designs are Claude's picks.
+- Harvester: a boat-like hull on six jointed legs with glowing tanks and a dredging hose, built by
+  `tools/build_harvester.py`. It is 40 x 36 x 41 m with 3.2k triangles. Its action `work` is a 4 s tripod stride on
+  the spot, matched to moving it at 4 m/s.
+- Kite: a bamboo frame on one pair of canvas wings, built by `tools/build_ornithopter.py`. It is 22.6 m across with
+  1.5k triangles. Its action `flap` lasts 1.2 s.
+- How they are built: closed parts lofted in bmesh, each checked for inside-out faces. Each model has one painted atlas
+  and one material, with an emission picture for the harvester's glow. Keyed actions live in the .blend; code only
+  moves them. Shared helpers are in `tools/prop_kit.py`.
+- Rebuilding: after a rebuild, let Godot reimport. The extracted `models/*_colour.jpg` files can go stale (see the
+  worm gotcha).
+
+(Then, the same day: the user wants both redesigned as weird far-future sci-fi, not low-tech; the art agent is
+rebuilding them under the same file names.)
 
 ## Decisions
 
@@ -126,7 +160,8 @@ harvesters are to follow). Measured by the smoke test over 40 s: the body's wors
 the camera at least 3.5 m over the sand and 2.2 m outside the worm's skin, including the 3 s after each landing; a
 wild worm no closer than 14.6 m skin to skin. The jaw's back edge stays within 0.11 m of the skin shut and 0.18 m
 open (measured in the build). Seen: one picture per biome and one of a blend (Compatibility renderer), one with a wild
-worm breaching, the new worm and the rocks from several sides; no inside-out faces in either.
+worm breaching, the new worm and the rocks from several sides; no inside-out faces in either. Every imported model
+in `models/` passes `tools/winding_check.gd` in Godot (worm, rocks, rider, the first harvester and kite).
 
 ### Earlier (first round)
 
@@ -148,7 +183,9 @@ far dunes washed out pale. Still: the sand spray off the bow is hard to see from
 - The rider's pose for clipping with the worm's back over a whole sway loop, from all sides, and ropes meeting the
   fists.
 - Wrapping round the square: ride past an edge and check nothing jumps (camera, spray, furrows).
-- Winding check of the imported meshes in Godot (the Blender builds check before export).
+- Harvesters and kites, once rebuilt: a worm under a hull and turned aside by a leg; the legs' colliders following
+  the stride; feet planted while it walks (the speed matched to the new clip); kites banking; frame rate with them on
+  a phone.
 - Biomes: ride through every border and check for seams in height or paint; the repeat edge of the square; frame
   rate in the red rock country (39 rocks x 9 copies, 351 colliders) on a phone.
 - Rocks: worm turned aside at each kind from several angles (a mesa's long side, a spire); the camera never inside

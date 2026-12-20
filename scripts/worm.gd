@@ -166,6 +166,8 @@ func _process(delta: float) -> void:
 	# rock turns it aside: out to the rock's foot, and its way bent along it
 	if desert.rocks:
 		var clear := desert.rocks.push(head, RADIUS * 0.9 * size)
+		if desert.props:
+			clear = desert.props.push(clear, RADIUS * 0.9 * size)
 		var out := Vector2(clear.x - head.x, clear.z - head.z)
 		if out.length() > 0.001:
 			var n := out.normalized()

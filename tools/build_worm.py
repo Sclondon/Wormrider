@@ -1,5 +1,5 @@
 """Builds Wormrider's sand worm: one skinned mesh on a chain of spine bones, so the game bends it along the path its
-head has taken, and a three-petal mouth that opens (the action `gape`, keyed here).
+head has taken, and a lower jaw that drops open (the action `gape`, keyed here).
 
 Run from the project root (Blender 4.3):
     blender -b --factory-startup --python tools/build_worm.py
@@ -10,17 +10,19 @@ Writes models/worm.glb and the editable art/worm.blend.
 Shape (Godot axes after export: y up, the head at z = 0 facing -Z, the body running back to the tail at z = +60):
 - The body: a tube 3 m in radius, 60 m long, of armour plates 1.8 m long, each widest at its back edge so it
   overlaps the next plate behind (rings that slide over one another as it bends); a wider collar at the head; the
-  last 18 m taper to a blunt point. The front is a ring of lip round a throat that runs 4 m back.
-- The mouth: three thick petals hinged on the collar, closed into a blunt nose, rows of teeth on their insides and
-  two rings of teeth round the throat. The action `gape` (frames 1..25, one second) peels the petals back.
+  last 18 m taper to a blunt point. Two low ridges run along the back either side of the spine.
+- The head: widened and flattened into a spade (`shape`), its top an engraved shield; the mouth is underneath: one
+  jaw, a shell lying over the head's underside, hinged on the skin 6 m back, pegs along its rim. The action `gape`
+  (frames 1..49, two seconds) drops it 38 degrees and shuts it again; the game holds it part way.
 - Bones: `spine_00` (the head, at z = 0) to `spine_24` (the tail tip, at z = 60), 2.5 m apart, none parented to
-  another, so the game sets each one's place straight in the skeleton's space; `lip_0`..`lip_2` children of
-  `spine_00`, hinged where each petal meets the collar.
+  another, so the game sets each one's place straight in the skeleton's space; `lip_jaw`, a child of `spine_00`,
+  at the jaw's hinge.
 - Colour: one painted picture (made here with numpy, 512 x 2048) laid along the body: weathered ochre plates with
   dark creases, paler and dusted along the back, greyer underneath; the flesh of the mouth and throat and the teeth in
   bands at the end of the picture. A plain material uses it: no shader of the worm's own.
 
-Claude's design (2026-12-20); the user asked only for "sand worm riding". Not any film's worm.
+Claude's design (2026-12-20, second head); the user asked only for "sand worm riding". Its own design: a spade snout
+with one jaw underneath, the shield an ancient stone-bronze relic with inlaid grooves (a strange far-future feel).
 """
 
 import math
@@ -87,8 +89,8 @@ def plate_factor(s):
 
 
 def profile():
-    """(r, y, v) down the outside from the collar's front edge to the tail tip, then (r, y, v) of the rim and throat.
-    Returns the list of points of the closed profile, from the throat floor's middle round to the tail tip."""
+    """(r, y, v) down the outside from the collar's front edge to the tail tip, then the rounded snout.
+    Returns the closed profile, from the snout's point round to the tail tip."""
     outside = []
     y = 0.0
     k = 0
@@ -402,28 +404,41 @@ def paint_skin():
     # the two ridges along the back caught paler, worn smooth by sand
     ridge_k = np.exp(-((np.abs(phi) - 0.5) / 0.09) ** 2) * (y < -1.5)
     col = col * (1 - 0.3 * ridge_k[..., None]) + dust * 0.3 * ridge_k[..., None]
-    # the spade: one bony shield over the head, paler and greyer, with growth lines round its front
+    # marks along the saddle bands: a strip of short engraved strokes, like worn writing nobody reads any more
+    stroke = band & (s > 0.32) & (s < 0.62) & (np.abs(phi) < 1.3) &         (((np.floor(phi * 14) + plate_idx) % 3) != 0) & ((np.abs(((phi * 14) % 1.0) - 0.5) < 0.18) | (np.abs(s - 0.47) < 0.03))
+    col = np.where(stroke[..., None], col * 0.55 + np.array([0.42, 0.5, 0.44], dtype=np.float32) * 0.25, col)
+    # the spade: an ancient shield over the head, weathered stone-bronze in panels, the grooves between them inlaid
+    # with a faded pale green (colour only: nothing glows)
     shield = ((y > JAW_BACK) & (up > -0.2))
-    lines = 0.88 + 0.12 * np.sin((y - JAW_BACK) * 7.0 + noise(20, 200, 15) * 2.0)
-    bone = np.array([0.66, 0.58, 0.46], dtype=np.float32) * (0.85 + 0.3 * mott) * lines[..., None]
-    col = np.where(shield[..., None], bone, col)
-    # the roof of the mouth, under where the jaw lies: flesh with ridges across it to grind on
+    across = (y - JAW_BACK) * 1.15
+    round_ = phi * 7.0 / math.pi
+    groove = np.minimum(np.abs((across % 1.0) - 0.5), np.abs((round_ % 1.0) - 0.5) * 0.8)
+    groove = np.clip((0.5 - groove - 0.44) / 0.06, 0, 1)
+    panel = noise(14, 60, 21)
+    metal = np.array([0.38, 0.34, 0.29], dtype=np.float32) * (0.75 + 0.5 * panel[..., None]) * (0.85 + 0.3 * mott)
+    pitted = (noise(80, 800, 22) > 0.68)[..., None]
+    metal = np.where(pitted, metal * 0.7, metal)
+    inlay = np.array([0.5, 0.66, 0.6], dtype=np.float32) * (0.55 + 0.3 * noise(30, 300, 23))[..., None]
+    plate = metal * (1 - groove[..., None]) + inlay * groove[..., None]
+    col = np.where(shield[..., None], plate, col)
+    # the roof of the mouth, under where the jaw lies: dark violet-black with paler ridges across it to grind on
     roof = (y > JAW_BACK + 0.3) & (np.abs(phi) > JAW_ARC + 0.05)
-    roof_col = np.array([0.42, 0.16, 0.13], dtype=np.float32) * (0.7 + 0.3 * (0.5 + 0.5 * np.sin(y * 9.0)))[..., None]
+    roof_col = np.array([0.16, 0.1, 0.16], dtype=np.float32) * (0.7 + 0.8 * np.clip(np.sin(y * 9.0) - 0.6, 0, 1) * 2.5)[..., None]
     col = np.where(roof[..., None], roof_col, col)
     img[:] = col
-    # -- the flesh of the mouth and throat: deep red-brown, darkening down the throat, with ridges
+    # -- the inside of the jaw: dark violet, darkening deeper in, with ridges
     f0, f1 = FLESH_V
     fl = (V >= f0 - 0.004) & (V < f1 + 0.004)
     t = np.clip((V - f0) / (f1 - f0), 0, 1)
-    flesh = np.stack([0.55 - 0.45 * t, 0.22 - 0.2 * t, 0.2 - 0.17 * t], axis=-1)
+    flesh = np.stack([0.24 - 0.16 * t, 0.12 - 0.08 * t, 0.22 - 0.14 * t], axis=-1)
     ridge = 0.75 + 0.25 * np.sin(U * 2 * math.pi * 24)[..., None]
     img[fl] = (flesh * ridge * (0.85 + 0.3 * noise(48, 800, 14)[..., None]))[fl]
     # -- teeth: ivory, browned at the root
     t0, t1 = TEETH_V
     th = (V >= t0 - 0.004)
     tt = np.clip((V - t0) / (t1 - t0), 0, 1)[..., None]
-    tooth = np.array([0.42, 0.30, 0.2]) * (1 - tt) + np.array([0.92, 0.88, 0.76]) * tt
+    # pegs of dark glassy stone, paling to a worn grey at the tip
+    tooth = np.array([0.08, 0.08, 0.1]) * (1 - tt) + np.array([0.55, 0.58, 0.58]) * tt
     img[th] = tooth[th]
     img = np.clip(img, 0, 1)
     # the wild worms' skins: the same picture, weathered other ways (see the game's WildWorms)

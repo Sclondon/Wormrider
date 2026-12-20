@@ -29,6 +29,8 @@ Several fingers at once work; a finger slid from one button to another moves the
 - `scripts/rocks.gd` (`Rocks`): mesas, spires and outcrops from `models/rocks.glb` in the red country, a MultiMesh
   per kind over the square and the eight round it, each with a convex collider; `push` turns worms (and the camera)
   aside at a rock.
+- `scripts/props.gd` (`Props`): the harvesters (walking, hose furrow, legs that turn worms aside) and the flapping
+  kites, a few at a time round the player; reads feet, hose and size from the models.
 - `scripts/wild_worms.gd` (`WildWorms`): three smaller wild worms in other skins, kept 160-420 m round the player:
   wander, dive, breach, steer clear of the player's worm and each other.
 - `scripts/worm.gd` (`Worm`): the worm. (Also the wild ones, with `size`.) Every point of the body rides at
@@ -57,6 +59,7 @@ B="/c/Program Files/Blender Foundation/Blender 4.3/blender.exe"
 cp art/worm_skin.png models/worm_worm_skin.png                                   # after a worm rebuild (see CLAUDE.md)
 "$G" --headless --path . --import
 "$G" --headless --path . --audio-driver Dummy --fixed-fps 60 -s res://tests/smoke.gd </dev/null
+"$G" --headless --path . --audio-driver Dummy -s res://tools/winding_check.gd </dev/null      # every .glb in models/ wound right
 "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tests/shot.gd -- --out=<dir> [--wait=6] [--breach=3] [--name=x] [--at=x,z,yaw] [--wild]
 "$G" --path .                                                                    # play
 ```

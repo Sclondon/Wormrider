@@ -11,6 +11,7 @@ var rider: Rider
 var camera: ChaseCamera
 var hud: Hud
 var wild: WildWorms
+var props: Props
 ## Set by tests: the worm steers itself (a slow weave, a breach now and then) and nothing is read from the player.
 var autopilot := false
 
@@ -43,6 +44,14 @@ func _ready() -> void:
 	wild.player = worm
 	add_child(wild)
 	wild.start()
+
+	props = Props.new()
+	props.name = "Props"
+	props.desert = desert
+	props.player = worm
+	add_child(props)
+	props.start()
+	desert.props = props
 
 	camera = ChaseCamera.new()
 	camera.name = "Camera"
@@ -100,6 +109,7 @@ func _wrap() -> void:
 		return
 	worm.shift(by)
 	wild.shift(by)
+	props.shift(by)
 	camera.global_position += by
 
 

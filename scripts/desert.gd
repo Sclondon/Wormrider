@@ -43,6 +43,8 @@ const SALT := Color(0.9, 0.88, 0.84)
 ## How much of each biome there is at each corner of the grid (row by row), 0..1, adding up to 1.
 var shares: Array[PackedFloat32Array] = []
 var rocks: Rocks
+## The harvesters and kites (Main sets it), for worms to keep out of the harvesters' legs.
+var props: Props
 var _waves: Array[Vector3] = []
 
 
