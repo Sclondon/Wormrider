@@ -55,7 +55,8 @@ func _ready() -> void:
 	props.start()
 	desert.props = props
 
-	# (the suited desert people go in here: scripts/people.gd, the art agent's)
+	# the suited desert people (scripts/people.gd, the art agent's): they read desert, worm and wild from here
+	add_child(People.new())
 
 	camera = ChaseCamera.new()
 	camera.name = "Camera"
