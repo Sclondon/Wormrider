@@ -1,7 +1,15 @@
 class_name ChaseCamera
 extends Camera3D
 ## Follows the rider from behind and above, looking past him along the way the worm goes; pulls back a little at
-## speed; never drops into the sand. Upright on a phone it frames taller (a wider angle top to bottom).
+## speed. It keeps out of the sand and out of the worm's body: the place it eases towards is first pushed clear of
+## both by a wide margin, and wherever the easing still lags (a breach coming down, a dune rising behind) it is pushed
+## clear by a narrower one, so it never goes in. Upright on a phone it frames taller (a wider angle top to bottom).
+
+## How far over the sand, and how far outside the worm's skin, the camera aims to be, and never goes closer than.
+const SAND_AIM := 3.0
+const SAND_MIN := 1.6
+const BODY_AIM := 3.0
+const BODY_MIN := 1.4
 
 var worm: Worm
 var desert: Desert
@@ -16,7 +24,7 @@ func _ready() -> void:
 
 func snap() -> void:
 	_yaw = worm.heading
-	global_position = _wanted()
+	global_position = clear(_wanted(), SAND_AIM, BODY_AIM)
 	_aim()
 
 
@@ -25,14 +33,38 @@ func _process(delta: float) -> void:
 		return
 	# the view turns after the worm, a little behind it, so a turn is seen
 	_yaw = lerp_angle(_yaw, worm.heading, 1.0 - exp(-2.2 * delta))
-	global_position = global_position.lerp(_wanted(), 1.0 - exp(-5.0 * delta))
-	var low := desert.height_at(global_position.x, global_position.z) + 2.0
-	global_position.y = maxf(global_position.y, low)
+	var wanted := clear(_wanted(), SAND_AIM, BODY_AIM)
+	global_position = clear(global_position.lerp(wanted, 1.0 - exp(-5.0 * delta)), SAND_MIN, BODY_MIN)
 	_aim()
 	var upright := get_viewport().get_visible_rect().size.aspect() < 1.0
 	keep_aspect = Camera3D.KEEP_HEIGHT
 	var want_fov := (80.0 if upright else 60.0) + (worm.speed - Worm.CRUISE) * 0.35
 	fov = lerpf(fov, want_fov, 1.0 - exp(-3.0 * delta))
+
+
+## `p` moved out of the worm and out of any rock (each bone's middle at least its radius and `body` away; pushed out and up) and up over
+## the sand (`sand` over it).
+func clear(p: Vector3, sand: float, body: float) -> Vector3:
+	var reach := Worm.RADIUS + body
+	for pass_ in 2:
+		for c in worm.centres:
+			var out := p - c
+			var d := out.length()
+			if d < reach:
+				out.y = maxf(out.y, d * 0.4)
+				p = c + (out.normalized() if out.length() > 0.01 else Vector3.UP) * reach
+		if desert.rocks:
+			p = desert.rocks.push(p, sand)
+		p.y = maxf(p.y, desert.height_at(p.x, p.z) + sand)
+	return p
+
+
+## How far the camera is from the sand under it and from the worm's skin (the nearest bone's middle less its radius).
+func clearance() -> Vector2:
+	var to_body := INF
+	for c in worm.centres:
+		to_body = minf(to_body, global_position.distance_to(c) - Worm.RADIUS)
+	return Vector2(global_position.y - desert.height_at(global_position.x, global_position.z), to_body)
 
 
 func _wanted() -> Vector3:

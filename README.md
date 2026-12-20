@@ -1,8 +1,9 @@
 # Wormrider (placeholder name)
 
-Ride a giant sand worm across an open dune sea. Steer it, speed it up, take it under the sand and burst up out of it.
+Ride a giant sand worm across a desert of four kinds of country (dune sea, short dunes, salt flats, red rock), with
+wild worms roaming it. Steer it, speed it up, take it under the sand and burst up out of it.
 First playable only: no score, menus or story yet. Godot 4.8, GL Compatibility, Jolt, phone first (portrait), local
-repo only (no remote yet). Started 2026-12-20.
+repo Sclondon/Wormrider. Started 2026-12-20.
 
 ## Controls
 
@@ -21,18 +22,25 @@ Several fingers at once work; a finger slid from one button to another moves the
 
 - `scripts/main.gd` (on `main.tscn`): builds everything, reads input into the worm, moves the world back a whole
   square when the head leaves the repeating square of dunes.
-- `scripts/desert.gd` (`Desert`): the dune sea from GameCommon `godot/sand` (SandDunes field of mixed dunes 3-13 m,
-  wrapped; an endless SandGround 768 m square repeating; SandWind breeze), sky, sun, haze. Sets the web renderer's sun
-  fix from the sand README.
-- `scripts/worm.gd` (`Worm`): the worm. Head steered, sprung to the smoothed sand height at a riding depth (back out)
-  or a diving depth (back just under); `breach()` throws it up in an arc. The 60 m body is laid along the path the head
+- `scripts/desert.gd` (`Desert`): the desert from GameCommon `godot/sand`: one 768 m SandGround square repeating
+  for ever, laid out as four biomes by a soft region map (`Biome`, `share`, `biome_at`): tall mixed dunes 3-13 m,
+  short dunes 0.8-2.6 m, salt flats (painted DIRT + PACKED, the DIRT colour set to salt white), red sand with rocks.
+  Heights are each biome's heights weighted by its share; SandWind breeze, sky, sun, haze; the web renderer's sun fix.
+- `scripts/rocks.gd` (`Rocks`): mesas, spires and outcrops from `models/rocks.glb` in the red country, a MultiMesh
+  per kind over the square and the eight round it, each with a convex collider; `push` turns worms (and the camera)
+  aside at a rock.
+- `scripts/wild_worms.gd` (`WildWorms`): three smaller wild worms in other skins, kept 160-420 m round the player:
+  wander, dive, breach, steer clear of the player's worm and each other.
+- `scripts/worm.gd` (`Worm`): the worm. (Also the wild ones, with `size`.) Every point of the body rides at
+  the sand's height under it, at a riding depth (back out) or a diving depth (back just under), eased between; `breach()` throws it up in an arc. The 60 m body is laid along the path the head
   took, one bone every 2.5 m; spray off the bow, a furrow behind the tail, a ring of sand on leaving and landing; the
-  mouth opens in the air.
+  spade snout's lower jaw drops open in the air.
 - `scripts/rider.gd` (`Rider`): GameCommon's boy (1.3 times his size), turned out with `CharacterLook` and `Toon`,
   playing the Blender-keyed `ride` clip; two ropes stretched each frame from his fists to the worm's back.
 - `scripts/chase_camera.gd` (`ChaseCamera`), `scripts/hud.gd` (`Hud`), `scripts/pad_button.gd` (`PadButton`: the
   drawn round buttons).
-- `models/worm.glb` from `tools/build_worm.py`; `models/rider.glb` from `tools/build_rider.py` (both save their
+- `models/worm.glb` (and the wild skins `models/worm_skin_dusk.png`, `worm_skin_pale.png`) from `tools/build_worm.py`;
+  `models/rocks.glb` from `tools/build_rocks.py`; `models/rider.glb` from `tools/build_rider.py` (both save their
   editable `.blend` in `art/`).
 
 From GameCommon (copies, installed with `kit.sh install`): `godot/sand` (all of it) and `godot/character-controller`
@@ -44,19 +52,22 @@ From GameCommon (copies, installed with `kit.sh install`): `godot/sand` (all of 
 G="/c/Program Files (x86)/Steam/steamapps/common/Godot Engine/godot.windows.opt.tools.64.exe"
 B="/c/Program Files/Blender Foundation/Blender 4.3/blender.exe"
 "$B" -b --factory-startup --python tools/build_worm.py [-- <picture folder>]    # the worm (+ pictures from all sides)
+"$B" -b --factory-startup --python tools/build_rocks.py [-- <picture folder>]   # the rocks (+ pictures)
 "$B" -b --factory-startup --python tools/build_rider.py [-- <picture folder>]   # the rider (+ pictures)
 cp art/worm_skin.png models/worm_worm_skin.png                                   # after a worm rebuild (see CLAUDE.md)
 "$G" --headless --path . --import
 "$G" --headless --path . --audio-driver Dummy --fixed-fps 60 -s res://tests/smoke.gd </dev/null
-"$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tests/shot.gd -- --out=<dir> [--wait=6] [--breach=3] [--name=x]
+"$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tests/shot.gd -- --out=<dir> [--wait=6] [--breach=3] [--name=x] [--at=x,z,yaw] [--wild]
 "$G" --path .                                                                    # play
 ```
 
 ## Tests
 
-- `tests/smoke.gd`: the autopilot rides 25 s (weave, boost, two breaches, a dive); PASSED if it covered 300 m, left
-  the sand by 4 m, and the rider stayed on.
-- `tests/shot.gd`: one picture after a few seconds of the autopilot (`--breach=<s>` to breach at that time).
+- `tests/smoke.gd`: the autopilot rides 40 s (weave, boost, breaches, a dive); PASSED if it covered 300 m, left
+  the sand by 4 m, the rider stayed on, the body stayed within 0.6 m of its riding height wherever it was not in a
+  breach, and the camera kept 1 m off the sand and outside the worm. Prints those numbers and how close a wild worm came.
+- `tests/shot.gd`: one picture after a few seconds of the autopilot (`--breach=<s>` to breach at that time, `--at=x,z,yaw` to start
+  somewhere, e.g. in a biome, `--wild` to put a wild worm breaching ahead).
 - Tests still owed are listed in `CLAUDE.md`.
 
 ## On the arcade

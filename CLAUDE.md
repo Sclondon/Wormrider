@@ -7,6 +7,19 @@ Read `README.md` first (controls, files, commands). Placeholder name.
 "Lets make a sand worm riding godot project, we already have a sand dune and shader system" (2026-12-20). That is the
 whole brief. The "sand dune and shader system" is GameCommon `godot/sand`; it is installed, not rewritten.
 
+Later the same day, after playing it:
+- "The distnant dunes are way too bright you can see anything, and the worm doesn't properly stay on the surface when
+  you go over dunes and stuff. When you jump the camera clips into the worm and ground when you land" (fixed, below).
+- "There should be different \"biomes\" a dune sea, short sandy, salt flats, red sand stone rock outcroppings".
+- "Lets add other worms as well".
+- The coordinator, after a turntable of the old worm: the petals floated off the body when open, and a three-petal
+  mouth with rings of teeth read as a copy of a famous film's worm. Redesign the head; less plain body.
+- Desert harvesters: asked for; another agent is making the model (`tools/build_harvester.py`, `models/harvester.glb`).
+
+**Tabled** (the user, 2026-12-20: "Meh lets table that idea for now"): the world as "a giant sphere". The options
+were A, curve the flat world when drawn (the sand's `curved` setting plus the wrapping world), or B, a real round
+planet (a new spherical ground replacing most of SandGround). Nothing built.
+
 ## Claude's picks (2026-12-20), not the user's: any may change
 
 - The name **Wormrider** (placeholder), the folder; public repo Sclondon/Wormrider (Pages from main /).
@@ -21,7 +34,20 @@ whole brief. The "sand dune and shader system" is GameCommon `godot/sand`; it is
   on by). He is GameCommon's boy at 1.3 times his size, in a fixed placeholder turn-out (bowl cut, mannequin face,
   shirt, dark trousers and braces).
 - Diving keeps the rider on: the worm's back runs just under the sand and he skims on it to the ankles.
-- Breach: up at 17 m/s (22 from a dive), gravity 16, 3 s to come back; the mouth opens in the air.
+- Breach: up at 17 m/s (22 from a dive), gravity 16, 3 s to come back; the jaw opens in the air.
+- **Biomes**: four in a 2 x 2 checker over the repeating 768 m square (each about 384 m, some 20 s of riding), borders
+  bent by repeating noise, blended over about 140 m. The start is in the dune sea. Short sandy: low linked crescents
+  0.8-2.6 m. Salt flats: nearly level, the sand painted DIRT (its colour set to salt white) and PACKED. Red rock: red
+  sand, gentle rolls, 5 mesas, 12 spires, 22 outcrops.
+- **A worm at a rock is turned aside** along the rock's foot (it can't swim through stone); it is not stopped and
+  doesn't dive under. The camera is pushed out of rocks too.
+- **Wild worms**: three at a time, 0.62-0.78 the player's size, in a dusk, a pale and the plain skin (the picture
+  swapped on a copy of the imported material, no shader). Put down 160-260 m ahead and to the side, taken away past
+  420 m. They wander, dive 10 s in 40, breach every 23 s or so; they don't hunt. They steer away from any worm body
+  within 45 m and, if still closer than both radii, their head is pushed out; the player's worm is never pushed.
+- Far dunes: the haze is a dusty tan darker than lit sand (0.72, 0.62, 0.52), fog density 0.0009 not touching the
+  sky, exposure 0.9, the sun lower (24 degrees) so dunes have a shaded side, the breeze at 0.22 (SandWind thickens the
+  fog with the wind).
 - The dunes: one 768 m square of mixed dunes repeating for ever; the world is moved back a square when the head leaves it.
 - Button symbols and look: dark discs with a sand-gold rim, drawn in code (no font glyphs, no words).
 
@@ -49,6 +75,40 @@ whole brief. The "sand dune and shader system" is GameCommon `godot/sand`; it is
 `art/worm_skin.png` (512 x 2048) is painted by numpy in the build and packed into the .glb; the game uses the imported
 plain material. The rider uses the boy's `Toon` materials as everywhere else.
 
+### Biomes are a soft region map over the one repeating square (Claude's pick, 2026-12-20)
+
+- **What:** `Desert._weights` gives each of four biomes a share at every point (they add to 1): nearest-centre on the
+  square (centres in a 2 x 2 checker, distances wrapped), softened as exp(-(d - nearest)/36 m), borders bent by
+  noise made of waves whose lengths divide the square, so the square still joins itself. Heights are a repeating
+  floor roll (flattened on salt) plus each biome's heights times its share; the kinds are painted by share
+  (`paint_all`, then `paint_far` for the repeats).
+- **Why / best practice:** weighted height blending under a biome-weight map that sums to 1 is the common way
+  (forum write-ups on biome blending; the Utopia engine keeps the top weights per point). It needs no change to
+  GameCommon's sand.
+- **Trade-off, open:** the biomes repeat every 768 m, as the dunes always did. A world that doesn't repeat needs
+  ground that streams (new height tiles built round the player as it goes): a big change to SandGround's endless
+  ground, not done; ask the user first. A larger square costs memory and build time on phones.
+- Also fixed: `SandDunes.floor_at` is noise that doesn't repeat, so the old square had a step of up to ~2 m where it
+  joined; the floor is now Desert's own repeating waves (`floor_roll` 0).
+
+### Salt flats from the sand shader as it is (Claude's pick)
+
+Real salt flats (Uyuni, Badwater) are white crust broken into polygons 1-2 m across, their edges raised ridges. The sand
+shader's DIRT kind gives: flat, no ripples, no prints, mottled, a net of cracks (colour set to salt white). It can't
+give: raised ridges (the cracks are dark lines), polygons the right size (they are about a third of a metre, set in
+the shader), or the shine of wet salt. A new shader program was not added (it needs asking).
+
+### Every point of the body rides on the sand under it (2026-12-20 fix)
+
+The path keeps only where the head went over the ground and, in y, how far it was above its riding height then (0 on
+the sand, the arc in a breach). Every bone is put at the sand's height under itself (smoothed over 1.2 m) plus the
+depth, plus that lift. Before, the body followed the head's own heights, so it floated over troughs and cut crests.
+
+### The camera keeps clear by being pushed, not by a collider (2026-12-20 fix)
+
+The point it eases to is pushed 3 m over the sand and 3 m outside every bone of the worm; where the easing lags it is
+pushed again to 1.6 m and 1.4 m. No physics: the worm's body is a list of bone centres (`Worm.centres`).
+
 ## Gotchas
 
 - **After a worm rebuild, copy `art/worm_skin.png` over `models/worm_worm_skin.png` before `--import`**: Godot extracts
@@ -59,14 +119,23 @@ plain material. The rider uses the boy's `Toon` materials as everywhere else.
 - Processing order matters: the worm moves (priority 0), then the rider takes his place (1), then the camera (2).
 - `rider.glb` keeps every slot of the boy's look; `Rider._dress` shows one per slot (CharacterRig.restyle's rules).
 
-## State (2026-12-20)
+## State (2026-12-20, second round)
+
+The user's three fixes, the biomes, the wild worms and the new head are in (not yet pushed when this was written; the
+harvesters are to follow). Measured by the smoke test over 40 s: the body's worst gap to its riding height 0.13 m;
+the camera at least 3.5 m over the sand and 2.2 m outside the worm's skin, including the 3 s after each landing; a
+wild worm no closer than 14.6 m skin to skin. The jaw's back edge stays within 0.11 m of the skin shut and 0.18 m
+open (measured in the build). Seen: one picture per biome and one of a blend (Compatibility renderer), one with a wild
+worm breaching, the new worm and the rocks from several sides; no inside-out faces in either.
+
+### Earlier (first round)
 
 First playable. Seen: one portrait picture riding, one landscape picture mid-breach, one from the side mid-breach;
 the smoke test passes. The worm was looked at from front, back, side, top and open-mouthed; no inside-out faces (the
 build checks every closed part). The rider was looked at from front, back, both sides and above.
 
-Known rough edges: the open petals part from the collar at their sides (they hinge rigidly on a curved base); the
-sand spray off the bow is hard to see from the chase camera; the far dunes wash out pale in the haze.
+Known rough edges then (both since fixed: the petals are gone, the far dunes darkened): the open petals parted from the collar; the
+far dunes washed out pale. Still: the sand spray off the bow is hard to see from the chase camera.
 
 ## Tests owed (the user's rule: no test batteries while the game is still being shaped)
 
@@ -79,4 +148,13 @@ sand spray off the bow is hard to see from the chase camera; the far dunes wash 
 - The rider's pose for clipping with the worm's back over a whole sway loop, from all sides, and ropes meeting the
   fists.
 - Wrapping round the square: ride past an edge and check nothing jumps (camera, spray, furrows).
-- Winding check of the imported meshes in Godot (the Blender build checks before export).
+- Winding check of the imported meshes in Godot (the Blender builds check before export).
+- Biomes: ride through every border and check for seams in height or paint; the repeat edge of the square; frame
+  rate in the red rock country (39 rocks x 9 copies, 351 colliders) on a phone.
+- Rocks: worm turned aside at each kind from several angles (a mesa's long side, a spire); the camera never inside
+  one; the rider on a worm sliding along a mesa.
+- Wild worms: frame rate with three on a phone; their furrows and spray near the player; two wild worms meeting;
+  one breaching across the player's path; the skins in the web build.
+- The new head: the jaw open and shut in the game from the side (only seen in Blender, and from behind in game on a
+  wild worm); the rider standing in the channel between the ridges over a sway loop.
+- Far dunes on a real phone and in the browser.

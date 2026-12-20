@@ -1,6 +1,6 @@
 extends Node3D
-## Wormrider (placeholder name): ride a giant sand worm across an open dune sea. Builds the desert, the worm, its
-## rider, the chase camera and the on-screen controls, and turns the player's input into the worm's steering.
+## Wormrider (placeholder name): ride a giant sand worm across a desert of four kinds of country. Builds the desert,
+## the worm, its rider, the wild worms, the chase camera and the on-screen controls, and turns the player's input into the worm's steering.
 ##
 ## Keys: A/D or the arrows steer, W/Up/Shift boost, S/Down dive (on and off), Space breach. A pad: left stick, right
 ## trigger boost, B dive, A breach. Touch: the buttons on screen, which press the same actions.
@@ -10,6 +10,7 @@ var worm: Worm
 var rider: Rider
 var camera: ChaseCamera
 var hud: Hud
+var wild: WildWorms
 ## Set by tests: the worm steers itself (a slow weave, a breach now and then) and nothing is read from the player.
 var autopilot := false
 
@@ -35,6 +36,13 @@ func _ready() -> void:
 	desert.build(rider)
 	worm.settle(Vector2(0.0, 40.0), 0.0)
 	rider.global_transform = worm.rider_frame()
+
+	wild = WildWorms.new()
+	wild.name = "Wild"
+	wild.desert = desert
+	wild.player = worm
+	add_child(wild)
+	wild.start()
 
 	camera = ChaseCamera.new()
 	camera.name = "Camera"
@@ -91,6 +99,7 @@ func _wrap() -> void:
 	if by == Vector3.ZERO:
 		return
 	worm.shift(by)
+	wild.shift(by)
 	camera.global_position += by
 
 

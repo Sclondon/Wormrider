@@ -1,11 +1,13 @@
 extends SceneTree
 ## One picture of the game after a few seconds of the autopilot riding (needs a window: not headless).
-## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tests/shot.gd -- --out=<dir> [--wait=<s>] [--name=<name>] [--breach=<s>]
+## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tests/shot.gd -- --out=<dir> [--wait=<s>] [--name=<name>] [--breach=<s>] [--at=<x>,<z>,<yaw>] [--wild] (a wild worm put down ahead, across the way, breaching)
 
 var _out := "user://shots"
 var _wait := 4.0
 var _name := "ride"
 var _breach := -1.0
+var _at := PackedFloat64Array()
+var _wild := false
 
 
 func _initialize() -> void:
@@ -16,6 +18,10 @@ func _initialize() -> void:
 			_wait = float(arg.substr(7))
 		elif arg.begins_with("--name="):
 			_name = arg.substr(7)
+		elif arg == "--wild":
+			_wild = true
+		elif arg.begins_with("--at="):
+			_at = arg.substr(5).split_floats(",")
 		elif arg.begins_with("--breach="):
 			_breach = float(arg.substr(9))
 	_run()
@@ -26,10 +32,26 @@ func _run() -> void:
 	var main = load("res://main.tscn").instantiate()
 	main.autopilot = true
 	root.add_child(main)
+	if _at.size() == 3:
+		await process_frame
+		main.worm.settle(Vector2(_at[0], _at[1]), _at[2])
+		main.camera.snap()
+	if _wild:
+		await process_frame
+		var w: Worm = main.wild.worms[0]
+		var p: Worm = main.worm
+		var f := p.forward()
+		var at := p.head + f * 75.0 + Vector3(-f.z, 0.0, f.x) * 25.0
+		w.settle(Vector2(at.x, at.z), p.heading - 1.3)
 	var began := Time.get_ticks_msec()
+	var wild_breached := false
 	var breached := false
 	while (Time.get_ticks_msec() - began) / 1000.0 < _wait:
 		await process_frame
+		if _wild and not wild_breached and (Time.get_ticks_msec() - began) / 1000.0 > _wait - 1.6:
+			main.wild.worms[0].breach_ready = 1.0
+			main.wild.worms[0].breach()
+			wild_breached = true
 		if _breach >= 0.0 and not breached and (Time.get_ticks_msec() - began) / 1000.0 > _breach:
 			main.worm.breach_ready = 1.0
 			main.worm.breach()
@@ -38,5 +60,5 @@ func _run() -> void:
 	var image := root.get_texture().get_image()
 	var path := _out.path_join(_name + ".png")
 	image.save_png(path)
-	print("SHOT ", path, " ", image.get_size(), " fps=", Engine.get_frames_per_second())
+	print("SHOT ", path, " ", image.get_size(), " fps=", Engine.get_frames_per_second(), " biome=", main.desert.biome_at(main.worm.head.x, main.worm.head.z), " rocks=", main.desert.rocks.placed.size())
 	quit(0)

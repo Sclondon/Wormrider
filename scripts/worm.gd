@@ -53,6 +53,19 @@ var breach_ready := 1.0
 var gape := 0.0
 
 var _climb := 0.0
+## Where its middle rides under the sand now: eased between the riding and diving depths.
+var _depth := RIDE_DEPTH
+## How big it is (1: the ridden worm; wild ones are smaller). Set before it is added.
+var size := 1.0
+## Whether anyone is close enough to see its bones bend every frame (wild worms far off are posed less often).
+var pose_every := 1
+var _frame := 0
+var _head_trail: StringName
+var _tail_trail: StringName
+## How far the head is over its riding height (0 on the sand).
+var _head_lift := 0.0
+## Where each spine bone's middle is in the world this frame (head first): for the camera to keep clear of.
+var centres := PackedVector3Array()
 var _bank := 0.0
 var _points: Array[Vector3] = []
 var _banks: Array[float] = []
@@ -65,6 +78,9 @@ var _spray_clock := 0.0
 
 
 func _ready() -> void:
+	scale = Vector3.ONE * size
+	_head_trail = StringName("worm_head_%d" % get_instance_id())
+	_tail_trail = StringName("worm_tail_%d" % get_instance_id())
 	var model: Node3D = (load(MODEL) as PackedScene).instantiate()
 	model.name = "Model"
 	add_child(model)
@@ -93,12 +109,13 @@ func settle(at: Vector2, yaw: float) -> void:
 	var count := int((GAP * BONES + 10.0) / STEP)
 	for k in count:
 		var back := (count - 1 - k) * STEP
-		var p := Vector3(at.x, 0.0, at.y) - forward * back
-		p.y = desert.smooth_height(p.x, p.z, 3.0) + RIDE_DEPTH
-		_points.append(p)
+		_points.append(Vector3(at.x, 0.0, at.y) - forward * back)
 		_banks.append(0.0)
+	_depth = RIDE_DEPTH * size
 	head = _points[-1]
+	head.y = _sand_y(head.x, head.z) + _depth
 	_climb = 0.0
+	_head_lift = 0.0
 	_pose()
 
 
@@ -121,6 +138,11 @@ func shift(by: Vector3) -> void:
 	head += by
 
 
+## Where its middle rides under the sand just now (eased between riding and diving).
+func riding_depth() -> float:
+	return _depth
+
+
 func forward() -> Vector3:
 	return Vector3(-sin(heading), 0.0, -cos(heading))
 
@@ -141,32 +163,50 @@ func _process(delta: float) -> void:
 	var step := forward() * speed * delta
 	head.x += step.x
 	head.z += step.z
-	var depth := DIVE_DEPTH if diving else RIDE_DEPTH
-	var target := desert.smooth_height(head.x, head.z, 3.0) + depth
+	# rock turns it aside: out to the rock's foot, and its way bent along it
+	if desert.rocks:
+		var clear := desert.rocks.push(head, RADIUS * 0.9 * size)
+		var out := Vector2(clear.x - head.x, clear.z - head.z)
+		if out.length() > 0.001:
+			var n := out.normalized()
+			var f := Vector2(forward().x, forward().z)
+			if f.dot(n) < 0.0:
+				f = (f - n * f.dot(n)).normalized()
+				heading = atan2(-f.x, -f.y)
+			head.x = clear.x
+			head.z = clear.z
+	# the whole body goes down (or up) together, over about a second
+	_depth = move_toward(_depth, (DIVE_DEPTH if diving else RIDE_DEPTH) * size, 3.5 * delta)
+	var target := _sand_y(head.x, head.z) + _depth
 	if airborne:
 		_climb -= GRAVITY * delta
 		head.y += _climb * delta
 		if _climb < 0.0 and head.y <= target:
 			airborne = false
+			head.y = target
 			var ground := desert.height_at(head.x, head.z)
 			desert.ground.spray.ring(Vector3(head.x, ground, head.z), 11.0, 90, desert.ground.spray_colour, 0.4)
 			landed.emit(head, -_climb)
+			_climb = 0.0
 	else:
-		# a spring to the sand's height, stiff enough to ride over a dune, damped so it never bounces
-		var pull := 9.0 * (target - head.y) - 6.0 * _climb
-		_climb += pull * delta
-		head.y += _climb * delta
+		# on the sand: exactly at its height here (no spring, so it never floats over a trough or cuts a crest)
+		head.y = target
 		breach_ready = minf(breach_ready + delta / RECHARGE, 1.0)
+	_head_lift = maxf(head.y - target, 0.0) if airborne else 0.0
 	gape = move_toward(gape, 1.0 if airborne else 0.0, delta * (2.2 if airborne else 1.2))
-	# the path
-	if _points[-1].distance_to(head) >= STEP:
-		_points.append(head)
+	# the path: where the head went over the ground (x, z), and in y how far it was over its riding height then
+	# (0 all the time it is on the sand; the breach's arc while it is in the air)
+	var last := _points[-1]
+	if Vector2(last.x - head.x, last.z - head.z).length() >= STEP:
+		_points.append(Vector3(head.x, _head_lift, head.z))
 		_banks.append(_bank)
 		var keep := int((GAP * BONES + 12.0) / STEP)
 		while _points.size() > keep:
 			_points.pop_front()
 			_banks.pop_front()
-	_pose()
+	_frame += 1
+	if pose_every <= 1 or _frame % pose_every == 0:
+		_pose()
 	_sand(delta)
 
 
@@ -189,20 +229,38 @@ func frame_at(back: float) -> Transform3D:
 	return Transform3D(basis.orthonormalized(), p)
 
 
-## The point `back` metres back along the path (the head is 0).
+## The point `back` metres back along the path (the head is 0), measured over the ground: there, the sand's height
+## under it plus the riding depth, plus whatever lift the head had when it went over that spot (a breach's arc).
 func _along(back: float) -> Vector3:
+	var p := _along_flat(back)
+	return Vector3(p.x, _sand_y(p.x, p.z) + _depth + p.y, p.z)
+
+
+## The same, with y as the lift above the riding height.
+func _along_flat(back: float) -> Vector3:
+	var here := Vector3(head.x, _head_lift, head.z)
 	var left := back
-	var here := head
 	var k := _points.size() - 1
 	while k >= 0:
 		var there := _points[k]
-		var gap := here.distance_to(there)
+		var gap := Vector2(there.x - here.x, there.z - here.z).length()
 		if gap >= left and gap > 1e-5:
 			return here.lerp(there, left / gap)
 		left -= gap
 		here = there
 		k -= 1
 	return here
+
+
+## The sand's height for the worm's body: the ground at (x, z), a little rounded over the worm's own width so its
+## back does not kink on a ripple.
+func _sand_y(x: float, z: float) -> float:
+	return desert.smooth_height(x, z, 1.2)
+
+
+## Whether bone `i` is up in a breach's arc.
+func bone_in_air(i: int) -> bool:
+	return _along_flat(GAP * size * i).y > 0.05
 
 
 func _bank_along(back: float) -> float:
@@ -213,13 +271,17 @@ func _bank_along(back: float) -> float:
 func _pose() -> void:
 	global_position = head
 	var to_skeleton := _skeleton.global_transform.affine_inverse()
+	centres.resize(BONES)
 	for i in BONES:
-		var pose := to_skeleton * frame_at(GAP * i) * _bind[i]
+		var frame := frame_at(GAP * size * i)
+		centres[i] = frame.origin
+		var pose := to_skeleton * frame * _bind[i]
 		_skeleton.set_bone_pose_position(_bones[i], pose.origin)
 		_skeleton.set_bone_pose_rotation(_bones[i], pose.basis.get_rotation_quaternion())
 		_skeleton.set_bone_pose_scale(_bones[i], Vector3.ONE)
 	if _player:
-		_player.seek(gape * _player.current_animation_length, true)
+		# the clip opens over its first half and shuts over its second; hold it at how open it is
+		_player.seek(gape * 0.5 * _player.current_animation_length, true)
 
 
 func _sand(delta: float) -> void:
@@ -229,23 +291,23 @@ func _sand(delta: float) -> void:
 	var head_sand := desert.height_at(head.x, head.z)
 	var buried := head_sand - head.y           # how far the head's middle is under the sand
 	_spray_clock -= delta
-	if not airborne and buried > -RADIUS * 0.6 and _spray_clock <= 0.0:
+	if not airborne and buried > -RADIUS * size * 0.6 and _spray_clock <= 0.0:
 		_spray_clock = 0.06
 		var f := forward()
 		var right := Vector3(-f.z, 0.0, f.x)
 		var lift := 3.0 + speed * 0.18
 		for side: float in [-1.0, 1.0]:
-			var at := head + right * side * RADIUS * 0.95 + f * 1.0
+			var at := head + right * side * RADIUS * size * 0.95 + f * 1.0
 			at.y = desert.height_at(at.x, at.z) + 0.1
 			var throw := right * side * (2.5 + speed * 0.12) + Vector3.UP * lift + f * speed * 0.35
 			ground.spray.kick(at, throw, 9 if boost else 6, 0.6, ground.spray_colour, 0.3)
 	# the furrow: pressed where the body leaves the sand behind, and along the bow when it is under
-	var tail := _along(GAP * (BONES - 1))
+	var tail := _along(GAP * size * (BONES - 1))
 	var tail_sand := desert.height_at(tail.x, tail.z)
-	if tail_sand - tail.y > -RADIUS * 0.8:
-		ground.trail(&"worm_tail", Vector3(tail.x, tail_sand, tail.z), 1.4, 0.06, 0.6)
-	if not airborne and buried > -RADIUS * 0.8:
-		ground.trail(&"worm_head", Vector3(head.x, head_sand, head.z), 2.2, 0.06, 1.0)
+	if tail_sand - tail.y > -RADIUS * size * 0.8:
+		ground.trail(_tail_trail, Vector3(tail.x, tail_sand, tail.z), 1.4 * size, 0.06, 0.6)
+	if not airborne and buried > -RADIUS * size * 0.8:
+		ground.trail(_head_trail, Vector3(head.x, head_sand, head.z), 2.2 * size, 0.06, 1.0)
 
 
 ## The opening of the mouth is the only thing the clip should move: any spine keys the exporter wrote are dropped,
