@@ -58,3 +58,11 @@ cp art/worm_skin.png models/worm_worm_skin.png                                  
   the sand by 4 m, and the rider stayed on.
 - `tests/shot.gd`: one picture after a few seconds of the autopilot (`--breach=<s>` to breach at that time).
 - Tests still owed are listed in `CLAUDE.md`.
+
+## On the arcade
+
+Secret, early-access cart (no scores): type **WORM** into WaysideOS on scareathon.rip / waysidestation.com. Build
+served from GitHub Pages: https://sclondon.github.io/Wormrider/build/index.html (repo Sclondon/Wormrider, public).
+Cart added in site PR #291 (merged 2026-12-20), `?v=185271c`. Export: `"$G" --headless --path . --export-release "Web"
+build/index.html`; film: `tests/attract.gd` under Movie Maker at 480x810 (temporary `override.cfg`, deleted after),
+three 16 s columns side by side.

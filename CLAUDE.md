@@ -9,7 +9,9 @@ whole brief. The "sand dune and shader system" is GameCommon `godot/sand`; it is
 
 ## Claude's picks (2026-12-20), not the user's: any may change
 
-- The name **Wormrider** (placeholder), the folder, a local repo with no remote.
+- The name **Wormrider** (placeholder), the folder; public repo Sclondon/Wormrider (Pages from main /).
+- The cart (coordinator's defaults, 2026-12-20, after the user's "Put it on the arcade so I can test"): secret,
+  code WORM, early access, no scores, phone, 9:16; tagline "Ride a sand worm."
 - Godot 4.8 (what is installed), GL Compatibility, Jolt, **phone first** (portrait 390x844, then landscape and desktop),
   every control on screen with keys and a pad as extras.
 - First playable scope: ride, steer, boost, dive, breach. No score, menus, story, sounds or other props.
@@ -68,7 +70,8 @@ sand spray off the bow is hard to see from the chase camera; the far dunes wash 
 
 ## Tests owed (the user's rule: no test batteries while the game is still being shaped)
 
-- A web export and a run in a real browser (shaders, frame rate, load time); `export_presets.cfg` is not written yet.
+- In a real browser: frame rate and load time (it was loaded once in Chrome on 2026-12-20: it starts and draws, no
+  console errors), and on a real phone.
 - Frame rate on a phone-size window over a minute of riding (one picture run reported 37 fps early on desktop, later 60+:
   measure properly).
 - Touch: fake touches on each button in a real window (several fingers, sliding between buttons).
