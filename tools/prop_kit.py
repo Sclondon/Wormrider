@@ -128,6 +128,71 @@ def loft(part, rings, tile, cap_tile=None, caps=(True, True), v_span=(0.0, 1.0),
     return verts
 
 
+def loft_loop(part, rings, tile, u_span=(0.0, 1.0), v_span=(0.0, 1.0)):
+    """Faces between rings of equal point count where the last ring joins the first again (a revolved profile, a
+    torus): no caps. UV: u round each ring, v along the loop."""
+    bm, uvl = part.bm, part.uv
+    n = len(rings[0])
+    k_count = len(rings)
+    verts = [[bm.verts.new(p) for p in r] for r in rings]
+    for k in range(k_count):
+        k2 = (k + 1) % k_count
+        v0 = v_span[0] + (v_span[1] - v_span[0]) * k / k_count
+        v1 = v_span[0] + (v_span[1] - v_span[0]) * (k + 1) / k_count
+        for i in range(n):
+            j = (i + 1) % n
+            u0 = u_span[0] + (u_span[1] - u_span[0]) * i / n
+            u1 = u_span[0] + (u_span[1] - u_span[0]) * (i + 1) / n
+            f = bm.faces.new((verts[k][i], verts[k][j], verts[k2][j], verts[k2][i]))
+            for loop, (uu, vv) in zip(f.loops, ((u0, v0), (u1, v0), (u1, v1), (u0, v1))):
+                loop[uvl].uv = tile.uv(uu, vv)
+    return verts
+
+
+def revolve(part, profile, segments, tile, v_span=(0.0, 1.0)):
+    """A closed (r, z) profile turned once round the Z axis: a ring with no ends."""
+    rings = []
+    for k in range(segments):
+        a = 2 * math.pi * k / segments
+        c, s = math.cos(a), math.sin(a)
+        rings.append([Vector((r * c, r * s, z)) for r, z in profile])
+    return loft_loop(part, rings, tile, v_span=v_span)
+
+
+def membrane(part, edge_a, edge_b, ns, nc, tile, thick=0.05):
+    """A thin closed sheet between two edges (functions of 0..1 returning points): top grid, bottom grid (`thick`
+    under it) and a rim. UV: s along the edges, t from edge_b (0) to edge_a (1)."""
+    bm, uvl = part.bm, part.uv
+    top, bot = [], []
+    for i in range(ns + 1):
+        s = i / ns
+        a, b = edge_a(s), edge_b(s)
+        rt, rb = [], []
+        for j in range(nc + 1):
+            p = b.lerp(a, j / nc)
+            rt.append(bm.verts.new(p))
+            rb.append(bm.verts.new(p - Vector((0, 0, thick))))
+        top.append(rt)
+        bot.append(rb)
+
+    def quad(vs, uvs):
+        f = bm.faces.new(vs)
+        for loop, uv in zip(f.loops, uvs):
+            loop[uvl].uv = tile.uv(*uv)
+
+    for i in range(ns):
+        for j in range(nc):
+            uvs = [(i / ns, j / nc), ((i + 1) / ns, j / nc), ((i + 1) / ns, (j + 1) / nc), (i / ns, (j + 1) / nc)]
+            quad([top[i][j], top[i + 1][j], top[i + 1][j + 1], top[i][j + 1]], uvs)
+            quad([bot[i][j + 1], bot[i + 1][j + 1], bot[i + 1][j], bot[i][j]], list(reversed(uvs)))
+    rim = [(i, 0) for i in range(ns)] + [(ns, j) for j in range(nc)] + \
+          [(i, nc) for i in range(ns, 0, -1)] + [(0, j) for j in range(nc, 0, -1)]
+    for k, (i, j) in enumerate(rim):
+        i2, j2 = rim[(k + 1) % len(rim)]
+        uvs = [(i / ns, j / nc), (i2 / ns, j2 / nc), (i2 / ns, j2 / nc), (i / ns, j / nc)]
+        quad([top[i][j], top[i2][j2], bot[i2][j2], bot[i][j]], uvs)
+
+
 def cylinder(part, p0, p1, r0, r1=None, n=8, tile=None, cap_tile=None, caps=(True, True), rings=2, ref=None):
     """A straight tube from p0 to p1, radius r0 to r1."""
     r1 = r0 if r1 is None else r1
