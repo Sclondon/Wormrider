@@ -2,6 +2,6 @@
 *.tmp
 *.blend1
 /shots*/
-/build/*
-!/build/.gdignore
+/film*/
+override.cfg
 __pycache__/
