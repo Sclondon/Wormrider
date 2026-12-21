@@ -3,13 +3,16 @@ extends Node3D
 ## the worm, its rider, the wild worms, the chase camera and the on-screen controls, and turns the player's input into the worm's steering.
 ##
 ## Keys: A/D or the arrows steer, W/Up/Shift boost, S/Down dive (on and off), Space breach. A pad: left stick, right
-## trigger boost, B dive, A breach. Touch: the buttons on screen, which press the same actions.
+## trigger boost, B dive, A breach. Touch (and the mouse, button held): gestures, see
+## Gestures; nothing is drawn on screen.
 
 var desert: Desert
 var worm: Worm
 var rider: Rider
 var camera: ChaseCamera
-var hud: Hud
+## The touch and mouse gestures (nothing drawn: the user, 2026-12-20, "with no ui"). The old on-screen buttons,
+## Hud and PadButton, are retired, kept unused.
+var gestures: Gestures
 var wild: WildWorms
 var props: Props
 ## Set by tests: the worm steers itself (a slow weave, a breach now and then) and nothing is read from the player.
@@ -69,13 +72,15 @@ func _ready() -> void:
 	camera.snap()
 	props.camera = camera
 
-	var layer := CanvasLayer.new()
-	layer.name = "Controls"
-	add_child(layer)
-	hud = Hud.new()
-	hud.name = "Hud"
-	hud.worm = worm
-	layer.add_child(hud)
+	gestures = Gestures.new()
+	gestures.name = "Gestures"
+	add_child(gestures)
+	gestures.flicked_up.connect(func() -> void:
+		if not autopilot:
+			worm.breach())
+	gestures.flicked_down.connect(func() -> void:
+		if not autopilot:
+			worm.diving = not worm.diving)
 
 
 func _process(delta: float) -> void:
@@ -86,8 +91,9 @@ func _process(delta: float) -> void:
 		if fmod(_clock, 9.0) < delta:
 			worm.breach()
 	else:
-		worm.steer = Input.get_axis(&"steer_left", &"steer_right")
-		worm.boost = Input.is_action_pressed(&"boost")
+		var keys := Input.get_axis(&"steer_left", &"steer_right")
+		worm.steer = keys if absf(keys) > absf(gestures.steer) else gestures.steer
+		worm.boost = Input.is_action_pressed(&"boost") or gestures.boost
 		if Input.is_action_just_pressed(&"dive"):
 			worm.diving = not worm.diving
 		if Input.is_action_just_pressed(&"breach"):
@@ -96,8 +102,8 @@ func _process(delta: float) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and hud:
-		hud.release_all()
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and gestures:
+		gestures.release_all()
 
 
 ## The dunes repeat: when the head goes past an edge of the square, everything goes back a whole square.

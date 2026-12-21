@@ -1,4 +1,5 @@
 class_name PadButton
+## RETIRED (2026-12-20): the on-screen buttons gave way to gestures with no UI (scripts/gestures.gd). Kept, unused.
 extends Control
 ## One round button of the riding controls, drawn here: a dark disc, a sand-gold rim and a symbol, lit while held
 ## (or while on, for a toggle). The HUD finds which button a finger is on and sets `held`; the button presses its

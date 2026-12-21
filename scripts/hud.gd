@@ -1,4 +1,5 @@
 class_name Hud
+## RETIRED (2026-12-20): the on-screen buttons gave way to gestures with no UI (scripts/gestures.gd). Kept, unused.
 extends Control
 ## The riding controls, all on screen: steer left and right under the left thumb, boost (held), dive (on and off)
 ## and breach under the right. Every finger is followed by itself (several at once), and a finger that slides from
