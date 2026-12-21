@@ -4,7 +4,7 @@ extends Node3D
 ## in Blender by tools/build_prey.py: herds of skimmers (grazers), burrowing delvers, the people's skiffs, survey
 ## tripods, a caravan of crawler cars, and the colossus. Each walks, rolls or hovers with its own keyed clips.
 ##
-## Shared online (the net agent's arena): every group has a fixed home in the round arena (clear of the massifs) and a
+## Shared online (the net agent's arena): every group has a fixed home in the looping square (clear of the massifs) and a
 ## route worked out from (SEED, group, the clock), so every machine has the same things in the same places; the room clock comes in by
 ## set_time(t) and eaten ones by set_gone(group, index, seconds). Fleeing from worms, and diving, are local looks on
 ## top of that. Groups are numbered across all kinds, so [group, index] alone names a thing.
@@ -182,10 +182,6 @@ func _update_group(g: int, group: Dictionary, head: Vector3, delta: float) -> vo
 		if group.fleeing == 0.0:
 			# back towards its route, slowly (out of sight it will long since have got there)
 			group.offset = group.offset.move_toward(Vector2.ZERO, spec.walk * 0.5 * delta)
-	# (never run out through the storm wall)
-	var out: Vector2 = (route[0] as Vector2) + group.offset
-	if out.length() > Desert.EDGE - 40.0:
-		group.offset -= out.normalized() * (out.length() - (Desert.EDGE - 40.0))
 	var speed: float = spec.flee if group.fleeing > 0.0 else spec.walk
 	# the shakes in the sand
 	group.beat -= delta
@@ -234,9 +230,10 @@ func _update_member(g: int, group: Dictionary, m: Dictionary, route: Array, spee
 		var under: bool = fmod(_time + m.phase, 40.0) > 25.0 or group.fleeing > 0.0
 		m.depth = move_toward(m.depth, UNDER if under else 0.0, 1.6 * delta)
 	var gone := is_gone(g, m.index)
-	# drawn when within its kind's draw distance (one bounded world: no copies)
+	# drawn at its copy nearest the player, when within its kind's draw distance
 	var want: Array[Vector3] = []
 	if not gone and m.depth < UNDER - 0.05:
+		pos = _nearest_copy(pos, head)
 		var d := Vector2(pos.x - head.x, pos.y - head.z).length()
 		if d < spec.draw:
 			want.append(Vector3(pos.x, d, pos.y))
@@ -330,18 +327,29 @@ func _animate(item: Item, spec: Dictionary, speed: float, distance: float) -> vo
 	anim.speed_scale = rate
 
 
-## (The world was a repeating square; it is one bounded round arena now: a place is only where it is.)
-func _nearest_copy(at: Vector2, _head: Vector3) -> Vector2:
-	return at
+## Main moves the world back a whole square when the head leaves it (main._wrap). Everything here is placed from
+## its route every frame, so only one being swallowed (held) needs moving with it.
+func shift(by: Vector3) -> void:
+	for group: Dictionary in groups:
+		for m: Dictionary in group.members:
+			for item: Item in m.items:
+				if item.held:
+					item.global_position += by
 
 
-## A home for a group whose route wanders `radius` round it: inside the arena (Desert.EDGE) with room for the
-## route, and clear of the sandstone massifs (desert.massifs: x, z, radius, height). The same on every machine.
+## The world loops (a 4 km square, Desert.SIDE, joined edge to edge): a place is drawn at its copy nearest the player.
+## Nothing is drawn past the haze (Desert.FOG_END, under half the square), so only one copy is ever in view and
+## nothing pops at the seam.
+func _nearest_copy(at: Vector2, head: Vector3) -> Vector2:
+	return at + Vector2(roundf((head.x - at.x) / Desert.SIDE), roundf((head.z - at.y) / Desert.SIDE)) * Desert.SIDE
+
+
+## A home for a group whose route wanders `radius` round it: anywhere in the looping square, clear of the
+## sandstone massifs (desert.massifs: x, z, radius, height). The same on every machine.
 func _home(rng: RandomNumberGenerator, radius: float) -> Vector2:
 	var at := Vector2.ZERO
 	for attempt in 40:
-		var reach := maxf(Desert.EDGE - 300.0 - radius, 100.0)
-		at = Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * reach
+		at = (Vector2(rng.randf(), rng.randf()) - Vector2(0.5, 0.5)) * Desert.SIDE
 		var clear := true
 		for m: Vector4 in desert.massifs:
 			if at.distance_to(Vector2(m.x, m.y)) < m.z + radius + 40.0:

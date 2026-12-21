@@ -10,7 +10,7 @@ extends Node3D
 ## live. They stand on the sand by Desert.height_at (the sand here has no collider); footprints are pressed in by
 ## hand (SandGround.mark) near the player.
 ##
-## Shared online (the net agent's arena), as Prey: every group has a fixed home in the round arena (clear of the massifs) and a
+## Shared online (the net agent's arena), as Prey: every group has a fixed home in the looping square (clear of the massifs) and a
 ## route from (SEED, group, the clock); set_time(t) gives the room clock, set_gone(group, index, seconds) the eaten ones.
 ## Each person's running about, fleeing and riding is local. A person is drawn within SHOWN of the player (a speck
 ## there).
@@ -231,18 +231,30 @@ func _cycle(group: Dictionary) -> Array:
 	return [int(floor(t / CYCLE)), fmod(t, CYCLE)]
 
 
-## (The world was a repeating square; it is one bounded round arena now: a place is only where it is.)
-func _nearest_copy(at: Vector2, _head: Vector3) -> Vector2:
-	return at
+## Main moves the world back a whole square when the head leaves it (main._wrap): people on the worm, falling off
+## it or stood where they fell keep their places by this. The rest are placed from their routes every frame anyway.
+func shift(by: Vector3) -> void:
+	for group: Dictionary in _groups:
+		for m: Dictionary in group.members:
+			var person: Walker = m.person
+			if person.mode != &"ground" or m.stranded > 0.0:
+				person.put(person.global_position + by)
+				m.from = (m.from as Vector3) + by
 
 
-## A home for a group whose route wanders `radius` round it: inside the arena with room for the route, clear of
-## the sandstone massifs (people are kept off them). The same on every machine.
+## The world loops (a 4 km square, Desert.SIDE, joined edge to edge): a place is drawn at its copy nearest the player.
+## Nothing is drawn past the haze (Desert.FOG_END, under half the square), so only one copy is ever in view and
+## nothing pops at the seam.
+func _nearest_copy(at: Vector2, head: Vector3) -> Vector2:
+	return at + Vector2(roundf((head.x - at.x) / Desert.SIDE), roundf((head.z - at.y) / Desert.SIDE)) * Desert.SIDE
+
+
+## A home for a group whose route wanders `radius` round it: anywhere in the looping square, clear of the
+## sandstone massifs (desert.massifs: x, z, radius, height). The same on every machine.
 func _home(rng: RandomNumberGenerator, radius: float) -> Vector2:
 	var at := Vector2.ZERO
 	for attempt in 40:
-		var reach := maxf(Desert.EDGE - 300.0 - radius, 100.0)
-		at = Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * reach
+		at = (Vector2(rng.randf(), rng.randf()) - Vector2(0.5, 0.5)) * Desert.SIDE
 		var clear := true
 		for m: Vector4 in desert.massifs:
 			if at.distance_to(Vector2(m.x, m.y)) < m.z + radius + 40.0:
@@ -284,10 +296,6 @@ func _update_group(g: int, group: Dictionary, head: Vector3, delta: float) -> vo
 		group.fleeing = maxf(group.fleeing - delta, 0.0)
 		if group.fleeing == 0.0:
 			group.offset = group.offset.move_toward(Vector2.ZERO, WALK * delta)
-	# (never run out through the storm wall)
-	var out: Vector2 = _route(group, walked) + group.offset
-	if out.length() > Desert.EDGE - 40.0:
-		group.offset -= out.normalized() * (out.length() - (Desert.EDGE - 40.0))
 	var near := Vector2(centre.x - head.x, centre.y - head.z).length() < SHOWN
 	if group.beacon:
 		_update_beacon(g, group, cycle, waiting, centre, threat, near, delta)
