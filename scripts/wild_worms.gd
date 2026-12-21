@@ -17,15 +17,19 @@ const COUNT := 3
 const KEEP := 240.0
 ## How much room their head is kept from another worm's skin at the last, metres.
 const ROOM := 12.0
-const SKINS := ["res://models/worm_skin_dusk.png", "res://models/worm_skin_pale.png", ""]
-## Their sizes: 0.62-0.78 of the player's worm (which is 4).
-const SIZES := [2.48, 3.12, 2.8]
+## Their skins (Worm.SKINS): dusk, pale, plain.
+const SKINS := [1, 2, 0]
+## Their sizes, as shares of the player's worm when each is put down: some smaller (food), some bigger.
+const SIZES := [0.6, 1.4, 0.85]
+## How long a swallowed one is gone before another is put down.
+const BACK_AFTER := 10.0
 
 var desert: Desert
 var player: Worm
 var worms: Array[Worm] = []
 
 var _wander: Array[float] = []
+var _gone: Array[float] = []
 var _clock := 0.0
 var _rng := RandomNumberGenerator.new()
 
@@ -36,24 +40,13 @@ func start() -> void:
 		var worm := Worm.new()
 		worm.name = "Wild%d" % k
 		worm.desert = desert
-		worm.size = SIZES[k % SIZES.size()]
+		worm.size = clampf(player.size * SIZES[k % SIZES.size()], 1.0, Worm.MAX_SIZE)
 		add_child(worm)
-		_dress(worm, SKINS[k % SKINS.size()])
+		worm.dress(SKINS[k % SKINS.size()])
 		worms.append(worm)
 		_wander.append(_rng.randf() * 100.0)
+		_gone.append(0.0)
 		_place(worm, k)
-
-
-func _dress(worm: Worm, skin: String) -> void:
-	if skin == "":
-		return
-	var mesh := worm.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
-	var base := mesh.get_active_material(0) as BaseMaterial3D
-	if base == null:
-		return
-	var mine := base.duplicate() as BaseMaterial3D
-	mine.albedo_texture = load(skin)
-	mesh.material_override = mine
 
 
 # Down somewhere off ahead and to one side of the player, heading across its way.
@@ -61,6 +54,7 @@ func _place(worm: Worm, k: int) -> void:
 	var ahead := player.heading + (1.0 if k % 2 == 0 else -1.0) * _rng.randf_range(0.5, 1.4)
 	var far := _rng.randf_range(520.0, 800.0)
 	var at := Vector2(player.head.x, player.head.z) + Vector2(-sin(ahead), -cos(ahead)) * far
+	worm.set_size(player.size * SIZES[k % SIZES.size()], true)
 	worm.settle(at, ahead + _rng.randf_range(-1.2, 1.2))
 	# down under the sand at first, so it is never seen appear: it surfaces when its dive ends
 	worm.submerge()
@@ -74,6 +68,12 @@ func _process(delta: float) -> void:
 	_clock += delta
 	for k in worms.size():
 		var worm := worms[k]
+		if worm.eaten:
+			_gone[k] += delta
+			if _gone[k] > BACK_AFTER:
+				_gone[k] = 0.0
+				_place(worm, k)
+			continue
 		var to_player := Vector2(worm.head.x - player.head.x, worm.head.z - player.head.z)
 		var far := to_player.length()
 		if far > Desert.FOG_END + 300.0:
@@ -92,12 +92,12 @@ func _process(delta: float) -> void:
 			var f := Vector2(worm.forward().x, worm.forward().z)
 			var side := f.x * away.y - f.y * away.x          # >0: what to keep from is on its right... steer left
 			steer = clampf(-signf(side) * 1.0, -1.0, 1.0) if absf(side) > 0.001 else 1.0
-		worm.steer = steer
-		worm.boost = false
+		worm.brain.steer = steer
+		worm.brain.boost = false
 		# dive for a while now and then; breach now and then
-		worm.diving = fmod(t, 40.0) > 30.0
-		if not worm.diving and fmod(t, 23.0) < delta and worm.breach_ready >= 1.0:
-			worm.breach()
+		worm.brain.dive = fmod(t, 40.0) > 30.0
+		if not worm.brain.dive and fmod(t, 23.0) < delta and worm.breach_ready >= 1.0:
+			worm.brain.breach = true
 		_push_out(worm, player)
 
 
@@ -139,6 +139,8 @@ func shift(by: Vector3) -> void:
 func nearest_to_player() -> float:
 	var best := INF
 	for worm in worms:
+		if worm.eaten:
+			continue
 		for a in worm.centres:
 			for b in player.centres:
 				best = minf(best, a.distance_to(b) - Worm.RADIUS * (worm.size + player.size))

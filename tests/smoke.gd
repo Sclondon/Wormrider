@@ -38,9 +38,9 @@ func _run() -> void:
 	for i in FRAMES:
 		await process_frame
 		if i == 60 * 12:
-			worm.diving = true
+			worm.brain.dive = true
 		if i == 60 * 18:
-			worm.diving = false
+			worm.brain.dive = false
 		var step: float = Vector2(worm.head.x - last.x, worm.head.z - last.z).length()
 		if step < 50.0:
 			travelled += step
@@ -65,7 +65,8 @@ func _run() -> void:
 			if absf(gap) > absf(worst_gap):
 				worst_gap = gap
 				worst_at = "t=%.1fs %.1f m back" % [i / 60.0, k * 0.5 * Worm.GAP * worm.size]
-		wild_nearest = minf(wild_nearest, main.wild.nearest_to_player())
+		if main.wild:
+			wild_nearest = minf(wild_nearest, main.wild.nearest_to_player())
 		var c: Vector2 = camera.clearance()
 		cam_sand = minf(cam_sand, c.x)
 		cam_body = minf(cam_body, c.y)

@@ -47,8 +47,45 @@ const SWALLOW_REACH := 30.0
 const SWALLOW_TIME := 2.6
 const BACK_AFTER := 25.0
 
+## A harvester as something to eat (the group `edible`): the model hangs under it, scaled.
+class Hull:
+	extends Node3D
+	## How wide it is going down a throat (the halo, 152 m in the model, drawn at SCALE), and what it is worth
+	## (the server's growth by area).
+	var size := 152.0 * SCALE
+	var food := 1.5
+	var kind := &"harvester"
+	var slot := 0
+	var uid: String:
+		get:
+			return "harvester:%d" % slot
+	var props: Props
+
+	## Only from under it: a worm breaching or diving (it stands over the sand on its legs).
+	func can_take(by: Node) -> bool:
+		var h: Dictionary = props._harvesters[slot]
+		return (by.airborne or by.diving) and h.swallowed < 0.0 and h.gone <= 0.0
+
+	## How near its middle a worm's mouth must come: its legs are wide apart.
+	func reach() -> float:
+		return SWALLOW_REACH
+
+	## (the edible contract: it is held still while a claim is out, and let go if refused; nothing to do here)
+	func seize() -> void:
+		pass
+
+	func release() -> void:
+		pass
+
+	func swallowed(by: Node = null) -> void:
+		props.take(slot, by)
+
+
 var desert: Desert
 var player: Worm
+## The room's clock (the network sets it each frame with set_time): harvesters then walk fixed rounds by it, the
+## same for every player. Below 0: offline, put down round the player as before.
+var room_time := -1.0
 
 var _harvesters: Array[Dictionary] = []
 var _flyers: Array[Dictionary] = []
@@ -62,10 +99,16 @@ func start() -> void:
 	_rng.seed = 31
 	var harvester_scene := _scene(HARVESTER)
 	for k in (HARVESTERS if harvester_scene else 0):
-		var node: Node3D = harvester_scene.instantiate()
+		var node := Hull.new()
 		node.name = "Harvester%d" % k
-		node.scale = Vector3.ONE * SCALE
+		node.slot = k
+		node.props = self
+		node.add_to_group(&"edible")
 		add_child(node)
+		var model: Node3D = harvester_scene.instantiate()
+		model.name = "Model"
+		model.scale = Vector3.ONE * SCALE
+		node.add_child(model)
 		var skeleton := node.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
 		# its lower legs, each with a collider
 		var feet: Array[int] = []
@@ -75,7 +118,7 @@ func start() -> void:
 				_leg_collider(skeleton, bone)
 		var mesh := node.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 		var box := mesh.get_aabb()
-		var h := {node = node, skeleton = skeleton, feet = feet, anim = _loop(node, WALK_CLIP), walking = true,
+		var h := {node = node, eater = null, skeleton = skeleton, feet = feet, anim = _loop(node, WALK_CLIP), walking = true,
 				trail = StringName("stem_%d" % k), yaw = 0.0, swallowed = -1.0, gone = 0.0, under = (box.position.y + box.size.y * 0.4) * SCALE,
 				clock = _rng.randf() * 30.0}
 		_harvesters.append(h)
@@ -190,15 +233,14 @@ func _process(delta: float) -> void:
 			h.gone -= delta
 			if h.gone <= 0.0:
 				node.visible = true
-				node.scale = Vector3.ONE * SCALE
 				node.rotation = Vector3.ZERO
 				_place_harvester(h, k)
 			continue
 		if h.swallowed >= 0.0:
 			_swallowing(h, delta)
 			continue
-		if _comes_up_under(Vector2(at.x, at.z)):
-			_swallow(h)
+		if room_time >= 0.0:
+			_on_round(h, k)
 			continue
 		if Vector2(at.x, at.z).distance_to(me) > GONE:
 			_place_harvester(h, k)
@@ -247,20 +289,68 @@ func _process(delta: float) -> void:
 		fnode.global_transform = Transform3D(Basis(Vector3.UP, flyer.yaw) * Basis(Vector3.FORWARD, flyer.bank), at)
 
 
-# Whether the player's worm is taking one standing at `middle`: breaching or diving with its head near the middle.
-func _comes_up_under(middle: Vector2) -> bool:
-	if not (player.airborne or player.diving):
-		return false
-	return Vector2(player.head.x, player.head.z).distance_to(middle) < SWALLOW_REACH
+## Harvester `slot` is swallowed by `eater` (main.swallowed calls it, through the harvester's swallowed()): the
+## set piece, then gone BACK_AFTER s.
+func take(slot: int, eater: Node) -> void:
+	if slot < 0 or slot >= _harvesters.size():
+		return
+	var h := _harvesters[slot]
+	if h.gone > 0.0 or h.swallowed >= 0.0:
+		return
+	h.eater = eater if eater is Worm else player
+	_swallow(h)
+
+
+## The room's clock, seconds (the network, every frame): harvesters walk fixed rounds by it.
+func set_time(t: float) -> void:
+	room_time = t
+
+
+## Harvester `slot` was eaten before we joined: gone for `seconds` more.
+func set_gone(slot: int, seconds: float) -> void:
+	if slot < 0 or slot >= _harvesters.size():
+		return
+	var h := _harvesters[slot]
+	h.swallowed = -1.0
+	h.gone = seconds
+	(h.node as Node3D).visible = false
+
+
+## Online: slot k walks a fixed round in the repeating square by the room clock: a circle 150 m across round its
+## home, a lap in about half an hour at the walking pace, working (standing) 12 s in every 52 as offline. Drawn at the copy of the square
+## nearest the player. (Until the world's size is settled, a harvester 384 m off jumps to the far copy: open.)
+func _on_round(h: Dictionary, k: int) -> void:
+	var homes := [Vector2(-180.0, 140.0), Vector2(200.0, -170.0), Vector2(150.0, 220.0)]
+	var home: Vector2 = homes[k % homes.size()]
+	var t := room_time + k * 300.0
+	var lap := 75.0
+	# distance walked: WALK m/s while walking (40 s of each 52)
+	var walked: float = (floor(t / 52.0) * 40.0 + minf(fmod(t, 52.0), 40.0)) * WALK
+	var angle: float = walked / lap
+	var at2 := home + Vector2(cos(angle), sin(angle)) * lap
+	var me := Vector2(player.head.x, player.head.z)
+	at2.x = me.x + wrapf(at2.x - me.x, -Desert.HALF, Desert.HALF)
+	at2.y = me.y + wrapf(at2.y - me.y, -Desert.HALF, Desert.HALF)
+	h.yaw = -angle
+	var walking: bool = fmod(t, 52.0) < 40.0
+	if walking != h.walking:
+		h.walking = walking
+		_play(h.anim, WALK_CLIP if walking else WORK_CLIP)
+	var node: Node3D = h.node
+	var y := desert.height_at(at2.x, at2.y)
+	node.global_position = Vector3(at2.x, lerpf(node.global_position.y, y, 0.1) if node.global_position.distance_to(Vector3(at2.x, y, at2.y)) < 20.0 else y, at2.y)
+	node.rotation = Vector3(0.0, h.yaw, 0.0)
 
 
 func _swallow(h: Dictionary) -> void:
+	if h.eater == null:
+		h.eater = player
 	h.swallowed = 0.0
 	h.from = (h.node as Node3D).global_position
 	var ground := desert.ground
 	if ground:
 		ground.spray.ring(h.from, 34.0, 300, ground.spray_colour, 1.8)
-	if camera:
+	if camera and h.eater == player:
 		camera.shake(3.0)
 	# its flyers leave it
 	for flyer in _flyers:
@@ -273,36 +363,37 @@ func _swallowing(h: Dictionary, delta: float) -> void:
 	h.swallowed += delta
 	var t: float = clampf(h.swallowed / SWALLOW_TIME, 0.0, 1.0)
 	var node: Node3D = h.node
+	var eater: Worm = h.eater if is_instance_valid(h.eater) else player
 	# the mouth wide open the whole time, closing at the very end
-	player.maw = 1.0 if t < 0.9 else (1.0 - t) / 0.1
+	eater.maw = 1.0 if t < 0.9 else (1.0 - t) / 0.1
 	# whole and its own size: drawn to the open mouth feet first, turned to line up with the throat, then down the
 	# throat inside the body (its halo fits the throat with room: see SCALE)
-	var dir := (player.head - player.frame_at(6.0).origin).normalized()
-	var mouth := player.head + dir * Worm.RADIUS * player.size * 1.1
+	var dir := (eater.head - eater.frame_at(6.0).origin).normalized()
+	var mouth := eater.head + dir * Worm.RADIUS * eater.size * 1.1
 	var at: Vector3
 	var line := smoothstep(0.0, 0.45, t)
 	if t < 0.45:
 		at = (h.from as Vector3).lerp(mouth, line)
 	else:
-		at = mouth.lerp(player.head - dir * Worm.RADIUS * player.size * 4.0, smoothstep(0.45, 1.0, t))
+		at = mouth.lerp(eater.head - dir * Worm.RADIUS * eater.size * 4.0, smoothstep(0.45, 1.0, t))
 	node.global_position = at
 	var upright := Basis(Vector3.UP, h.yaw)
 	var down_throat := Basis(Quaternion(Vector3.UP, dir)) * upright
 	node.global_basis = Basis(upright.get_rotation_quaternion().slerp(down_throat.get_rotation_quaternion(), line))
-	node.scale = Vector3.ONE * SCALE
 	var ground := desert.ground
 	if ground:
-		var under := Vector3(player.head.x, desert.height_at(player.head.x, player.head.z), player.head.z)
+		var under := Vector3(eater.head.x, desert.height_at(eater.head.x, eater.head.z), eater.head.z)
 		ground.spray.kick(under, Vector3.UP * 14.0, 14, 3.0, ground.spray_colour, 1.0)
 	if t >= 1.0:
 		if ground:
 			ground.spray.ring(Vector3(at.x, desert.height_at(at.x, at.z), at.z), 26.0, 220, ground.spray_colour, 1.6)
-		if camera:
+		if camera and eater == player:
 			camera.shake(1.6)
-		player.maw = 0.0
+		eater.maw = 0.0
 		node.visible = false
 		h.swallowed = -1.0
 		h.gone = BACK_AFTER
+		h.eater = null
 
 
 ## Where a worm's head at `at`, `radius` wide, must go to be clear of the harvesters' legs and stems.

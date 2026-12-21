@@ -1,10 +1,26 @@
 extends Node3D
 ## Wormrider (placeholder name): be a giant sand worm crossing a desert of four kinds of country. Builds the desert,
-## the worm, the wild worms, the chase camera and the gestures, and turns the player's input into the worm's steering.
+## the worm, the arena (or the wild worms), the chase camera and the gestures, turns the player's input into the
+## worm's Brain, and sees to eating: what fits the open mouth and is within reach is claimed (through the arena when
+## there is one, else at once), and comes back through `swallowed`.
 ##
 ## Keys: A/D or the arrows steer, W/Up/Shift boost, S/Down dive (on and off), Space breach. A pad: left stick, right
 ## trigger boost, B dive, A breach. Touch (and the mouse, button held): gestures, see
 ## Gestures; nothing is drawn on screen.
+##
+## Hooks for the other parts (agreed with the net and art agents, 2026-12-20):
+## - `spawn_worm(size, at, yaw, skin)` / `drop_worm(worm)`: worms the arena makes (bots, other players' puppets).
+##   They are eaters and edible like the player's; `_wrap` leaves them to `arena.shift`.
+## - `input_enabled`: false while the player's worm is swallowed (the arena fades and puts it back).
+## - Eating: every node in the group `edible` has `size` (m across, what must fit the throat; a Worm's is its
+##   girth()), `food`, `kind`, `slot` (a Worm is its own target), `uid`, `seize()`, `release()`, `swallowed(by)`;
+##   optional `can_take(by)` and `reach()`. Claimed with `arena.claim(eater, kind, slot)`; the verdict comes back as
+##   `swallowed(eater, kind, slot, new_size)` on every screen.
+
+## Where the player's worm starts, and how big (the arena's START_SIZE: the server's number).
+const START_SIZE := 3.0
+## A claim not answered within this is let go (the thing's own scripts take it back).
+const CLAIM_WAIT := 1.0
 
 var desert: Desert
 var worm: Worm
@@ -14,12 +30,32 @@ var camera: ChaseCamera
 ## The touch and mouse gestures (nothing drawn: the user, 2026-12-20, "with no ui"). The old on-screen buttons,
 ## Hud and PadButton, are retired, kept unused.
 var gestures: Gestures
+## The wild worms, only when there is no arena (the arena's bots are the wild worms, online and offline).
 var wild: WildWorms
 var props: Props
+## The art agent's people and prey (scripts/people.gd, scripts/prey.gd), when there.
+var people: Node
+var prey: Node
+## The online arena (scripts/net_arena.gd, the net agent's): the room, offline or on the server.
+var arena: Node
+## Worm sense, the wake and the liquefied sand, the storms.
+var sense: WormSense
+var wake: Wake
+var storms: Storms
+## Read from the player only while true (the arena turns it off while the player's worm is swallowed).
+var input_enabled := true
 ## Set by tests: the worm steers itself (a slow weave, a breach now and then) and nothing is read from the player.
 var autopilot := false
+## Set by tests before the game is added: no arena (the old wild worms instead).
+var no_arena := false
+## Worms the arena made (bots and puppets).
+var spawned: Array[Worm] = []
 
 var _clock := 0.0
+## Claims out: uid -> [node, seconds left].
+var _claims := {}
+## Small things on their way down a throat: [node, eater, seconds].
+var _gulps: Array = []
 
 
 func _ready() -> void:
@@ -31,9 +67,9 @@ func _ready() -> void:
 	worm = Worm.new()
 	worm.name = "Worm"
 	worm.desert = desert
-	# four times the model (the user, 2026-12-20: "the worms too small", then "the rider is still way too big relative
-	# to the worm, or the worm is too small"): about 240 m long, 12 m in radius
-	worm.size = 4.0
+	# the player's worm starts at the server's start size and grows with what it eats (the user, 2026-12-20: "The
+	# more you eat the bigger your worm gets")
+	worm.size = START_SIZE
 	add_child(worm)
 
 	# no rider (the user, 2026-12-20: "Rather than having a rider you should just be the worm itself"); the fine sand
@@ -45,13 +81,6 @@ func _ready() -> void:
 	worm.settle(Vector2(0.0, 40.0), 0.0)
 	focus.global_position = worm.head
 
-	wild = WildWorms.new()
-	wild.name = "Wild"
-	wild.desert = desert
-	wild.player = worm
-	add_child(wild)
-	wild.start()
-
 	props = Props.new()
 	props.name = "Props"
 	props.desert = desert
@@ -60,8 +89,13 @@ func _ready() -> void:
 	props.start()
 	desert.props = props
 
-	# the suited desert people (scripts/people.gd, the art agent's): they read desert, worm and wild from here
-	add_child(People.new())
+	# the suited desert people and the prey (the art agent's): they read desert, worm and wild from here
+	people = People.new()
+	add_child(people)
+	if ResourceLoader.exists("res://scripts/prey.gd"):
+		prey = load("res://scripts/prey.gd").new()
+		prey.name = "Prey"
+		add_child(prey)
 
 	camera = ChaseCamera.new()
 	camera.name = "Camera"
@@ -73,40 +107,245 @@ func _ready() -> void:
 	camera.snap()
 	props.camera = camera
 
+	wake = Wake.new()
+	wake.name = "Wake"
+	wake.desert = desert
+	add_child(wake)
+	storms = Storms.new()
+	storms.name = "Storms"
+	storms.desert = desert
+	storms.player = worm
+	add_child(storms)
+	sense = WormSense.new()
+	sense.name = "Sense"
+	sense.desert = desert
+	sense.player = worm
+	sense.camera = camera
+	add_child(sense)
+
 	gestures = Gestures.new()
 	gestures.name = "Gestures"
 	add_child(gestures)
 	gestures.flicked_up.connect(func() -> void:
-		if not autopilot:
-			worm.breach())
+		if not autopilot and input_enabled:
+			worm.brain.breach = true)
 	gestures.flicked_down.connect(func() -> void:
-		if not autopilot:
-			worm.diving = not worm.diving)
+		if not autopilot and input_enabled:
+			worm.brain.dive = not worm.brain.dive)
+
+	if not no_arena and ResourceLoader.exists("res://scripts/net_arena.gd"):
+		arena = load("res://scripts/net_arena.gd").new()
+		arena.name = "Arena"
+		arena.main = self
+		add_child(arena)
+		arena.start("" if autopilot else arena.server_from_args())
+	else:
+		wild = WildWorms.new()
+		wild.name = "Wild"
+		wild.desert = desert
+		wild.player = worm
+		add_child(wild)
+		wild.start()
 
 
 func _process(delta: float) -> void:
 	_clock += delta
+	var brain := worm.brain
 	if autopilot:
-		worm.steer = sin(_clock * 0.35) * 0.7
-		worm.boost = fmod(_clock, 12.0) > 8.0
+		brain.steer = sin(_clock * 0.35) * 0.7
+		brain.boost = fmod(_clock, 12.0) > 8.0
 		if fmod(_clock, 9.0) < delta:
-			worm.breach()
+			brain.breach = true
+	elif not input_enabled:
+		brain.steer = 0.0
+		brain.boost = false
+		brain.breach = false
 	else:
 		var keys := Input.get_axis(&"steer_left", &"steer_right")
-		worm.steer = keys if absf(keys) > absf(gestures.steer) else gestures.steer
-		worm.boost = Input.is_action_pressed(&"boost") or gestures.boost
+		brain.steer = keys if absf(keys) > absf(gestures.steer) else gestures.steer
+		brain.boost = Input.is_action_pressed(&"boost") or gestures.boost
 		if Input.is_action_just_pressed(&"dive"):
-			worm.diving = not worm.diving
+			brain.dive = not brain.dive
 		if Input.is_action_just_pressed(&"breach"):
-			worm.breach()
+			brain.breach = true
 	focus.global_position = worm.head
 	_wrap()
+	_eat(delta)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and gestures:
 		gestures.release_all()
 
+
+# --- worms the arena makes -------------------------------------------------------------------------------------
+
+## A worm for the arena (an AI worm, or another player's puppet): `size` in the game's units (the player's starts at
+## START_SIZE), laid straight at `at` facing `yaw`, in skin 0 (plain), 1 (dusk) or 2 (pale). It eats and is eaten.
+func spawn_worm(size: float, at: Vector2, yaw: float, skin: int = 0) -> Worm:
+	var w := Worm.new()
+	w.name = "Spawned%d" % w.get_instance_id()
+	w.desert = desert
+	w.size = clampf(size, 1.0, Worm.MAX_SIZE)
+	add_child(w)
+	w.dress(skin)
+	w.settle(at, yaw)
+	w.submerge()
+	spawned.append(w)
+	return w
+
+
+func drop_worm(w: Node) -> void:
+	spawned.erase(w)
+	if is_instance_valid(w):
+		w.queue_free()
+
+
+## An AI worm's mind (the arena asks): wanders, hunts what it can eat, keeps from what can eat it.
+func make_bot(w: Node) -> Object:
+	return WormBot.new(w)
+
+
+# --- eating ----------------------------------------------------------------------------------------------------
+
+## The judge has said `eater` swallowed (`kind`, `slot`) and is now `new_size`: on every screen.
+func swallowed(eater: Node, kind: StringName, slot: Variant, new_size: float) -> void:
+	var thing := _find(kind, slot)
+	if eater is Worm:
+		(eater as Worm).set_size(new_size)
+		(eater as Worm).ate.emit(kind)
+	if thing == null:
+		return
+	if thing is Node3D and _claims.has(thing.uid):
+		_claims.erase(thing.uid)
+	if thing is Worm or thing is Props.Hull:
+		# a worm vanishes down the throat (Worm.swallowed); a harvester plays its own set piece
+		thing.swallowed(eater)
+		if eater == worm and thing is Worm:
+			camera.shake(Worm.RADIUS * (thing as Worm).size * 0.25)
+	else:
+		# a small thing: drawn into the mouth over a moment, then swallowed (hidden, back later)
+		if thing.has_method(&"seize"):
+			thing.seize()
+		_gulps.append([thing, eater, 0.0])
+	if desert.ground and eater is Worm:
+		var e := eater as Worm
+		var at := e.head + e.forward() * Worm.RADIUS * e.size
+		at.y = desert.height_at(at.x, at.z)
+		desert.ground.spray.kick(at, Vector3.UP * (6.0 + e.size * 2.0), 8, 1.2, desert.ground.spray_colour, 0.5 * e.size)
+
+
+func _find(kind: StringName, slot: Variant) -> Node:
+	if slot is Node:
+		return slot if is_instance_valid(slot) else null
+	for n in get_tree().get_nodes_in_group(&"edible"):
+		if n is Worm:
+			continue
+		if n.get(&"kind") == kind and n.get(&"slot") == slot:
+			return n
+	return null
+
+
+# Each eater (the player's worm, and the arena's own AI worms; never another player's puppet) against everything
+# edible: what fits its throat and is in reach is claimed; the player's mouth opens for what is just ahead.
+func _eat(delta: float) -> void:
+	for uid in _claims.keys():
+		_claims[uid][1] -= delta
+		if _claims[uid][1] <= 0.0:
+			var n: Node = _claims[uid][0]
+			if is_instance_valid(n) and n.has_method(&"release"):
+				n.release()
+			_claims.erase(uid)
+	_gulping(delta)
+	var eaters: Array[Worm] = []
+	if input_enabled and not worm.eaten:
+		eaters.append(worm)
+	if arena:
+		for w in spawned:
+			if not w.puppet and not w.eaten and arena.bots.has(int(w.get_meta(&"net_id", 0))):
+				eaters.append(w)
+	if eaters.is_empty():
+		return
+	var things := get_tree().get_nodes_in_group(&"edible")
+	for eater in eaters:
+		var mouth := eater.head + eater.forward() * Worm.RADIUS * eater.size
+		var r := Worm.RADIUS * eater.size
+		for thing in things:
+			if thing == eater or not (thing is Node3D) or not thing.is_visible_in_tree():
+				continue
+			if thing is Worm and (thing.eaten or thing.centres.is_empty()):
+				continue
+			var uid: String = thing.uid
+			if _claims.has(uid):
+				continue
+			var wide: float = thing.girth() if thing is Worm else float(thing.size)
+			if wide > eater.throat():
+				continue
+			var near := _distance(mouth, thing, r)
+			# the player's mouth opens for something it could eat just ahead
+			if eater == worm and near < r * 4.0 and (thing.global_position - eater.head).dot(eater.forward()) > 0.0:
+				worm.bite = 0.4
+			if near > 0.0:
+				continue
+			if thing.has_method(&"can_take") and not thing.can_take(eater):
+				continue
+			_claim(eater, thing)
+
+
+# How far `thing` is outside the reach of a mouth at `mouth` (r: the eater's radius); 0 or less: in reach.
+func _distance(mouth: Vector3, thing: Node3D, r: float) -> float:
+	if thing is Worm:
+		var best := INF
+		var other := thing as Worm
+		for k in range(0, other.centres.size(), 2):
+			best = minf(best, mouth.distance_to(other.centres[k]))
+		return best - (r * 1.3 + Worm.RADIUS * other.size)
+	var reach: float = thing.reach() if thing.has_method(&"reach") else r * 1.6 + float(thing.size) * 0.5
+	var d := thing.global_position - mouth
+	if absf(d.y) > r * 2.5 + float(thing.size) and not thing.has_method(&"reach"):
+		return absf(d.y)
+	return Vector2(d.x, d.z).length() - reach
+
+
+func _claim(eater: Worm, thing: Node) -> void:
+	var slot: Variant = thing if thing is Worm else thing.get(&"slot")
+	_claims[thing.uid] = [thing, CLAIM_WAIT]
+	if not (thing is Worm) and thing.has_method(&"seize"):
+		thing.seize()
+	if arena:
+		arena.claim(eater, thing.kind, slot)
+	else:
+		# no arena: judged here, by the server's rules
+		var gain: float = thing.food
+		swallowed(eater, thing.kind, slot, minf(Worm.MAX_SIZE, sqrt(eater.size * eater.size + gain)))
+
+
+func _gulping(delta: float) -> void:
+	for k in range(_gulps.size() - 1, -1, -1):
+		var g: Array = _gulps[k]
+		var thing: Node3D = g[0]
+		var eater: Worm = g[1]
+		g[2] += delta
+		if not is_instance_valid(thing) or not is_instance_valid(eater):
+			_gulps.remove_at(k)
+			continue
+		var mouth := eater.head + eater.forward() * Worm.RADIUS * eater.size * 0.6
+		thing.global_position = thing.global_position.lerp(mouth, 1.0 - exp(-8.0 * delta))
+		eater.bite = maxf(eater.bite, 0.3)
+		if g[2] >= 0.35:
+			_tell_swallowed(thing, eater)
+			_gulps.remove_at(k)
+
+
+# swallowed(by) or swallowed(): edible things may take the eater or not.
+func _tell_swallowed(thing: Node, eater: Node) -> void:
+	if thing.get_method_argument_count(&"swallowed") >= 1:
+		thing.swallowed(eater)
+	else:
+		thing.swallowed()
+
+
+# --- the repeating world ---------------------------------------------------------------------------------------
 
 ## The dunes repeat: when the head goes past an edge of the square, everything goes back a whole square.
 func _wrap() -> void:
@@ -122,9 +361,16 @@ func _wrap() -> void:
 	if by == Vector3.ZERO:
 		return
 	worm.shift(by)
-	wild.shift(by)
+	if wild:
+		wild.shift(by)
 	props.shift(by)
+	desert.shift(by)
+	wake.shift(by)
+	sense.shift(by)
+	storms.shift(by)
 	camera.global_position += by
+	if arena:
+		arena.shift(by)
 
 
 func _actions() -> void:

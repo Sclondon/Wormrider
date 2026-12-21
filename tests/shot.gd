@@ -47,6 +47,7 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(_out)
 	var main = load("res://main.tscn").instantiate()
 	main.autopilot = true
+	main.no_arena = _wild
 	root.add_child(main)
 	if _at.size() == 3:
 		await process_frame

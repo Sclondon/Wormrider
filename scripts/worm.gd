@@ -15,6 +15,17 @@ extends Node3D
 
 signal breached(at: Vector3)
 signal landed(at: Vector3, speed: float)
+## It has swallowed something (main.swallowed): what kind (&"worm", &"harvester", &"person", or a prey kind).
+signal ate(kind: StringName)
+
+## What steers it, one frame at a time: the same for the player (touch, keys, pad), a bot (WormBot) and the network.
+## `dive` is held (true: stay under); `breach` is a one-off ask, cleared when the worm takes it.
+class Brain:
+	extends RefCounted
+	var steer := 0.0
+	var boost := false
+	var dive := false
+	var breach := false
 
 const MODEL := "res://models/worm.glb"
 const GAP := 0.625
@@ -31,7 +42,12 @@ const BOOST := 32.0
 const TURN := 0.75
 ## Where its middle rides under the sand: with its back out, and diving (its back just under the sand).
 const RIDE_DEPTH := -0.6 * RADIUS
-const DIVE_DEPTH := -1.04 * RADIUS
+## Diving takes it fully under (the user, 2026-12-20: "When you go underground you should go into \"worm sense\"
+## mode"): its middle 1.7 radii down, so the back and the head plates are under the sand.
+const DIVE_DEPTH := -1.7 * RADIUS
+## The largest it grows (the server's number too), and how fast it grows towards a new size (size a second).
+const MAX_SIZE := 14.0
+const GROW := 0.5
 ## The breach: how fast it leaves the sand (more from a dive), gravity, and how long before the next.
 const LEAP := 17.0
 const LEAP_FROM_DIVE := 22.0
@@ -39,7 +55,30 @@ const GRAVITY := 16.0
 const RECHARGE := 3.0
 
 var desert: Desert
-## What the player asks for, each frame.
+## What it is asked to do (see Brain): read each frame unless `puppet`.
+var brain := Brain.new()
+## Moved from outside (a copy of another player's worm, set by the network): it does not steer, sink or breach by
+## itself; whoever drives it sets head, heading, speed, airborne and diving each frame, and the body, the mouth and the
+## sand follow.
+var puppet := false
+## Swallowed: hidden and still until it is put down again (settle).
+var eaten := false
+## As something edible (group `edible`): its kind, and what the network names it by (the worm itself).
+var kind := &"worm"
+var target: Node:
+	get:
+		return self
+## Its stable id among edible things (the network sets meta net_id; else its node name).
+var uid: String:
+	get:
+		return "worm:" + str(get_meta(&"net_id")) if has_meta(&"net_id") else "worm:" + String(name)
+## What it is worth eaten: the server's growth by area (0.5 x size squared).
+var food: float:
+	get:
+		return 0.5 * size * size
+## Above 0: something it can eat is just ahead, so the mouth opens (Main sets it).
+var bite := 0.0
+## What it was asked, last frame (read by the rest of the game).
 var steer := 0.0
 var boost := false
 var diving := false
@@ -59,6 +98,7 @@ var _climb := 0.0
 var _depth := RIDE_DEPTH
 ## How big it is (1: the ridden worm; wild ones are smaller). Set before it is added.
 var size := 1.0
+var _size_goal := -1.0
 ## Whether anyone is close enough to see its bones bend every frame (wild worms far off are posed less often).
 var pose_every := 1
 var _frame := 0
@@ -80,6 +120,9 @@ var _spray_clock := 0.0
 
 
 func _ready() -> void:
+	add_to_group(&"edible")
+	add_to_group(&"worms")
+	_size_goal = size
 	scale = Vector3.ONE * size
 	speed = cruise()
 	_head_trail = StringName("worm_head_%d" % get_instance_id())
@@ -105,6 +148,10 @@ func _ready() -> void:
 
 ## Lays it straight behind `at`, facing `yaw`, riding at its usual depth.
 func settle(at: Vector2, yaw: float) -> void:
+	eaten = false
+	visible = true
+	airborne = false
+	brain.breach = false
 	heading = yaw
 	var forward := Vector3(-sin(yaw), 0.0, -cos(yaw))
 	_points.clear()
@@ -129,6 +176,9 @@ func breach() -> void:
 	airborne = true
 	breach_ready = 0.0
 	_climb = (LEAP_FROM_DIVE if diving else LEAP) * sqrt(size)
+	# a breach from a dive comes up out of it
+	diving = false
+	brain.dive = false
 	var ground := desert.height_at(head.x, head.z)
 	desert.ground.spray.ring(Vector3(head.x, ground, head.z), 9.0, 60, desert.ground.spray_colour, 0.35)
 	breached.emit(head)
@@ -137,10 +187,74 @@ func breach() -> void:
 ## Straight down to its diving depth (a wild worm put down where it could be seen).
 func submerge() -> void:
 	diving = true
+	brain.dive = true
 	_depth = DIVE_DEPTH * size
 
 
 ## Moves everything it remembers by `by` (Main does, when the head wraps round the repeating square).
+## Its skins: 0 the plain one (the model's), 1 dusk, 2 pale (the picture swapped on a copy of the material).
+const SKINS := ["", "res://models/worm_skin_dusk.png", "res://models/worm_skin_pale.png"]
+
+
+func dress(skin: int) -> void:
+	var path: String = SKINS[posmod(skin, SKINS.size())]
+	if path == "" or _mesh == null:
+		return
+	var base := _mesh.get_active_material(0) as BaseMaterial3D
+	if base == null:
+		return
+	var mine := base.duplicate() as BaseMaterial3D
+	mine.albedo_texture = load(path)
+	_mesh.set_surface_override_material(0, mine)
+
+
+## Grows (or shrinks) to `s` (clamped 1..MAX_SIZE): smoothly at GROW a second, or at once with `now`. Everything
+## measured off `size` (length, girth, speeds, camera, spray, wake) follows it live.
+func set_size(s: float, now := false) -> void:
+	_size_goal = clampf(s, 1.0, MAX_SIZE)
+	if now:
+		_apply_size(_size_goal)
+
+
+## How wide a thing may be (metres) to go down its open mouth whole: the throat measured at size 4 was 20.6 m.
+func throat() -> float:
+	return 5.15 * size
+
+
+## How wide it is, eaten (metres): what another worm's throat must take. Set so a worm needs 1.2 times another's
+## size to swallow it (the server's rule).
+func girth() -> float:
+	return 5.15 * 1.2 * size
+
+
+## Swallowed by `by`: it vanishes (the arena or WildWorms puts it down again later).
+func swallowed(_by: Node = null) -> void:
+	eaten = true
+	visible = false
+	airborne = false
+	centres.clear()
+
+
+func _apply_size(s: float) -> void:
+	size = s
+	scale = Vector3.ONE * size
+	# a longer body needs more path behind it: lay it on straight back from the oldest point
+	var need := GAP * size * BONES + 12.0
+	var have := 0.0
+	for k in range(_points.size() - 1, 0, -1):
+		have += Vector2(_points[k].x - _points[k - 1].x, _points[k].z - _points[k - 1].z).length()
+	if _points.size() >= 2 and have < need:
+		var a := _points[0]
+		var dir := Vector2(a.x - _points[1].x, a.z - _points[1].z)
+		dir = dir.normalized() if dir.length() > 1e-4 else Vector2(-forward().x, -forward().z)
+		var gap := _step()
+		while have < need:
+			a = Vector3(a.x + dir.x * gap, 0.0, a.z + dir.y * gap)
+			_points.push_front(a)
+			_banks.push_front(0.0)
+			have += gap
+
+
 func shift(by: Vector3) -> void:
 	for k in _points.size():
 		_points[k] += by
@@ -178,9 +292,21 @@ func rider_frame() -> Transform3D:
 
 
 func _process(delta: float) -> void:
-	if desert == null or _points.is_empty():
+	if desert == null or _points.is_empty() or eaten:
 		return
 	delta = minf(delta, 0.05)
+	if _size_goal > 0.0 and not is_equal_approx(size, _size_goal):
+		_apply_size(move_toward(size, _size_goal, GROW * delta))
+	bite = maxf(bite - delta, 0.0)
+	if puppet:
+		_follow(delta)
+		return
+	steer = brain.steer
+	boost = brain.boost
+	diving = brain.dive
+	if brain.breach:
+		brain.breach = false
+		breach()
 	heading -= steer * TURN * delta * (0.6 if airborne else 1.0)
 	speed = move_toward(speed, boost_speed() if boost else cruise(), (14.0 if boost else 8.0) * sqrt(size) * delta)
 	_bank = lerpf(_bank, -steer * 0.22 * speed / cruise(), 1.0 - exp(-3.0 * delta))
@@ -202,7 +328,7 @@ func _process(delta: float) -> void:
 			head.x = clear.x
 			head.z = clear.z
 	# the whole body goes down (or up) together, over about a second
-	_depth = move_toward(_depth, (DIVE_DEPTH if diving else RIDE_DEPTH) * size, 3.5 * delta)
+	_depth = move_toward(_depth, (DIVE_DEPTH if diving else RIDE_DEPTH) * size, RADIUS * size * 1.4 * delta)
 	var target := _sand_y(head.x, head.z) + _depth
 	if airborne:
 		_climb -= GRAVITY * delta
@@ -218,18 +344,41 @@ func _process(delta: float) -> void:
 		# on the sand: exactly at its height here (no spring, so it never floats over a trough or cuts a crest)
 		head.y = target
 		breach_ready = minf(breach_ready + delta / RECHARGE, 1.0)
+	_after_move(delta, target)
+
+
+## A puppet's frame: its head was put where it is from outside; lay the body after it.
+func _follow(delta: float) -> void:
+	_depth = move_toward(_depth, (DIVE_DEPTH if diving else RIDE_DEPTH) * size, RADIUS * size * 1.4 * delta)
+	var target := _sand_y(head.x, head.z) + _depth
+	if not airborne:
+		head.y = target
+	_after_move(delta, target)
+
+
+func _after_move(delta: float, target: float) -> void:
 	_head_lift = maxf(head.y - target, 0.0) if airborne else 0.0
-	gape = move_toward(gape, 1.0 if airborne else 0.0, delta * (2.2 if airborne else 1.2))
+	if not puppet:
+		# (a puppet's mouth is set from outside, with its head)
+		var open := 1.0 if airborne else (0.75 if bite > 0.0 else 0.0)
+		gape = move_toward(gape, open, delta * (2.2 if open > gape else 1.2))
 	# the path: where the head went over the ground (x, z), and in y how far it was over its riding height then
 	# (0 all the time it is on the sand; the breach's arc while it is in the air)
 	var last := _points[-1]
 	if Vector2(last.x - head.x, last.z - head.z).length() >= _step():
 		_points.append(Vector3(head.x, _head_lift, head.z))
 		_banks.append(_bank)
-		var keep := int((GAP * size * BONES + 12.0) / _step())
-		while _points.size() > keep:
-			_points.pop_front()
-			_banks.pop_front()
+		# keep as much path as the body is long (by length: after a growth the older points are closer together)
+		var need := GAP * size * BONES + 12.0
+		if _points.size() > int(need / _step()) + 2:
+			var have := 0.0
+			var k := _points.size() - 1
+			while k > 0 and have < need:
+				have += Vector2(_points[k].x - _points[k - 1].x, _points[k].z - _points[k - 1].z).length()
+				k -= 1
+			for drop in k:
+				_points.pop_front()
+				_banks.pop_front()
 	_frame += 1
 	if pose_every <= 1 or _frame % pose_every == 0:
 		_pose()

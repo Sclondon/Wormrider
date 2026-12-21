@@ -49,6 +49,37 @@ var rocks: Rocks
 var props: Props
 var _waves: Array[Vector3] = []
 
+## Vibrations in the sand, for worm sense: a small pool (the oldest is given up for a new one). Each is
+## (x, z, when, strength): when on `clock`. Anything that shakes the sand calls `pulse`.
+const PULSES := 48
+var pulses: Array[Vector4] = []
+var clock := 0.0
+var _next_pulse := 0
+
+
+## Something shook the sand at `at` (a point in the world): worm sense shows an expanding ring there. `strength`
+## about 0.1 a footstep or a small herd, 1 a harvester's stamp or a caravan, 3 a giant; a worm's own rumble is
+## sent by the worm. How often a thing pulses is its character (a tick, a thump, a steady beat).
+func pulse(at: Vector3, strength: float) -> void:
+	if strength <= 0.0:
+		return
+	var p := Vector4(at.x, at.z, clock, strength)
+	if pulses.size() < PULSES:
+		pulses.append(p)
+	else:
+		pulses[_next_pulse] = p
+		_next_pulse = (_next_pulse + 1) % PULSES
+
+
+## The world moved back a whole square (Main): the pulses go with it.
+func shift(by: Vector3) -> void:
+	for k in pulses.size():
+		pulses[k] += Vector4(by.x, by.z, 0.0, 0.0)
+
+
+func _process(delta: float) -> void:
+	clock += delta
+
 
 ## Builds it all; `focus` is what the fine sand and its furrows follow (the rider).
 func build(focus: Node3D) -> void:
