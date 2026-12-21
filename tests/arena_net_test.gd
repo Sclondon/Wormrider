@@ -68,6 +68,12 @@ func _process(delta: float) -> bool:
 				_check("A played its three harvesters (%d) and its bite of B (%d); %d swallows by A in all" % [crops, bites, mine.size()], crops == 3 and bites == 1)
 				_check("A grew to %.3f, the server's %.3f (at least sqrt 18 = 4.243)" % [main.worm.size, arena.sizes[me]], absf(main.worm.size - arena.sizes[me]) < 0.01 and arena.sizes[me] >= sqrt(18.0) - 0.002)
 				_small_things("A", arena)
+				if main.has_method(&"is_playable"):
+					var far := 0.0
+					for id in arena.bots:
+						var h: Vector3 = arena.worms[id].head
+						far = maxf(far, Vector2(h.x, h.z).length())
+					_check("A's AI worms inside the storm wall (furthest %.0f m from the middle)" % far, far < 2000.0)
 				var b := _player_puppet(arena)
 				_check("B came back on A's screen", b != null and arena.alive.get(int(b.get_meta(&"net_id")), false) and b.visible)
 				quit()
@@ -78,8 +84,9 @@ func _process(delta: float) -> bool:
 					a_first = a.head
 				if last_p != Vector3.INF:
 					var d: Vector3 = a.head - last_p
-					d.x -= roundf(d.x / 768.0) * 768.0      # (the copy drawn changes when B's own worm moves far)
-					d.z -= roundf(d.z / 768.0) * 768.0
+					if arena.period > 0.0:      # (a repeating world: the copy drawn changes when B's own worm moves far)
+						d.x -= roundf(d.x / arena.period) * arena.period
+						d.z -= roundf(d.z / arena.period) * arena.period
 					worst_step = maxf(worst_step, d.length() / maxf(delta, 0.001))      # as a speed: frames are slow with three games running
 				last_p = a.head
 			darkest = maxf(darkest, arena._fade.color.a)
@@ -96,6 +103,9 @@ func _process(delta: float) -> bool:
 				_check("B saw its own worm swallowed by A", mine.size() == 1 and mine[0][0] == 1)
 				_check("B's screen went dark (%.2f) and input stopped meanwhile" % darkest, darkest > 0.95 and input_off_seen)
 				_small_things("B", arena)
+				if main.has_method(&"is_playable"):
+					var at: Vector3 = main.worm.head
+					_check("B came back inside the play area (%.0f m from the middle a moment later; the area is 1700)" % Vector2(at.x, at.z).length(), Vector2(at.x, at.z).length() < 1800.0)
 				_check("B came back small (%.2f), input back, screen clear" % main.worm.size, arena.alive.get(arena.me, false) and is_equal_approx(main.worm.size, NetArena.START_SIZE) and main.input_enabled and arena._fade.color.a < 0.01)
 			if t > 20.0 and _once("host"):
 				_check("B runs the AI worms once A has gone (%d)" % arena.bots.size(), arena.bots.size() == NetArena.FILL_TO - 1 and arena.puppets.is_empty())
