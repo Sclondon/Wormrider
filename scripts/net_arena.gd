@@ -196,7 +196,7 @@ func _adopt_player(size: float) -> void:
 	alive[me] = true
 	_safe_until[me] = clock + SAFE
 	if worm.has_method(&"set_size"):
-		worm.set_size(size)
+		worm.set_size(size, true)
 
 
 func _add_bot(id: int, size: float, at := Vector2.INF, yaw := INF) -> void:
@@ -329,7 +329,7 @@ func _on_failed() -> void:
 	if alive.get(me, false):
 		sizes[me] = size
 		if main.worm.has_method(&"set_size"):
-			main.worm.set_size(size)
+			main.worm.set_size(size, true)
 
 
 # --- swallows ---------------------------------------------------------------------------------------------------
@@ -409,7 +409,7 @@ func _came_back(id: int, size: float) -> void:
 	_safe_until[id] = clock + SAFE
 	var worm: Node = worms.get(id)
 	if worm and worm.has_method(&"set_size"):
-		worm.set_size(size)
+		worm.set_size(size, true)
 	if puppets.has(id):
 		puppets[id].samples.clear()
 		puppets[id].settle = true
@@ -441,7 +441,7 @@ func _resurface(id: int) -> void:
 	if worm == null:
 		return
 	if worm.has_method(&"set_size"):
-		worm.set_size(START_SIZE)
+		worm.set_size(START_SIZE, true)
 	var at := _clear_spot()
 	if id == me:
 		at = Vector2(_to_wire(Vector3(at.x, 0.0, at.y)).x, _to_wire(Vector3(at.x, 0.0, at.y)).z)

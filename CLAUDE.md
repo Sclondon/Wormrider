@@ -283,7 +283,11 @@ far dunes washed out pale. Still: the sand spray off the bow is hard to see from
   a worm gives 0.5 x its size^2, a harvester 1.5, a person 0.12, the prey kinds their own (`GAINS`, the same table
   on the server).
 - **Swallowed:** the screen fades to black, the worm comes up at size 3 somewhere clear of other worms 1.8 s later,
-  fades in. No words, no leaderboard.
+  fades in. No words, no leaderboard. Where it comes up: clear of other worms' heads, and inside `Main.play_area`
+  (and `Main.is_playable`) once the world has edges.
+- **Checked (2026-12-20):** the two-copy test passes with the real Main (`--game`): both see each other move, one swallow
+  played once on both screens, growth seen on both, the swallowed one fades and comes back small, the AI worms
+  handed over when the host leaves, and the offline room. Not yet: a web build, a phone, the live server.
 - **The repeating world:** positions on the wire are the world's metres wrapped into the square; remote worms are
   drawn at the copy nearest your worm. Only `_to_wire`, `_from_wire`, `_apart` and `_keep_near` know of it
   (`period` 0: a world that doesn't repeat).

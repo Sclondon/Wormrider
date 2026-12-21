@@ -22,7 +22,7 @@ func shift(by: Vector3) -> void:
 	head += by
 
 
-func set_size(s: float) -> void:
+func set_size(s: float, _now := false) -> void:
 	size = s
 
 
