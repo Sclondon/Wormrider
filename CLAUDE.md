@@ -21,8 +21,12 @@ Later the same day, after playing it:
 - "the harvesters are supposed to small enough to swallow, and the rider is still way too big relative to the worm,
   or the worm is too small"; then "Rather than having a rider you should just be the worm itself" (the rider is
   retired: `scripts/rider.gd`, `models/rider.glb`, `tools/build_rider.py`, kept unused).
-- "Also whats with things spawning in the distance?" (fixed: below); the world pass, sand storms, a wake and
-  liquefaction, and "worm sense" underground are the next round (not built yet).
+- "Also whats with things spawning in the distance?" (fixed: below).
+- The third round (2026-12-20, built: "Round three" below): "The more you eat the bigger your worm gets"; "We also
+  need sand storms"; "And a wake and more sand thrown up, and liquifactions effects as well"; "When you go
+  underground you should go into \"worm sense\" mode, and we need a screen filter effect, and you should be able see
+  only vibrations"; "the biomes are too small or we need to rethink it ... lets do a pass on the world to make it look
+  like a real desert world"; asked about the world's size: "Just make the play area bigger" (one bounded arena).
 - The coordinator, after a turntable of the old worm: the petals floated off the body when open, and a three-petal
   mouth with rings of teeth read as a copy of a famous film's worm. Redesign the head; less plain body.
 - Spice harvesters and ornithopters (concepts, then models, then redesigned as weird far-future sci-fi): made by the
@@ -139,6 +143,60 @@ with its prompt. The designs are Claude's picks.
   .blend; code only moves them.
 - Rebuilding: let Godot reimport afterwards. The extracted `models/*_colour.jpg` and `*_glow.jpg` files can go stale.
 
+## Round three (2026-12-20): growth, worm sense, wake, storms, the bounded world
+
+All of the how is Claude's pick (with the coordinator's and the net agent's numbers where said), the asks the user's.
+
+- **Growth and eating** (`main._eat`, `main.swallowed`): the worm starts at size 3 (the server's START_SIZE; the
+  coordinator's brief said 1.5, overridden by the agreed numbers) and grows by area, new = sqrt(size^2 + food):
+  a worm 0.5 x its size^2, a harvester 1.5, a person 0.12, prey by kind (the art agent's); largest 14. `set_size`
+  eases at 0.5 a second; everything measured off `size` follows live (length, girth, speeds, camera, spray, wake,
+  churn), the path lengthened behind when it grows. Swallowing is one verb: anything in the group `edible` whose
+  `size` (metres across) fits the throat (5.15 m x size: 15.5 m at the start; the harvester's 18.2 m halo needs size
+  3.6) and is within reach of the mouth is claimed (`arena.claim`; judged by the server online, by the arena at once
+  offline); small things are drawn into the mouth over 0.35 s; the mouth opens for food just ahead (`Worm.bite`).
+  A worm's width eaten is `girth()`, set so eating a worm needs 1.2 x its size. A harvester only from under it
+  (breaching or diving).
+- **Worm sense** (`scripts/worm_sense.gd`): a dive takes the worm fully under (its middle 1.7 radii down) and the
+  sense eases in over 0.5 s, edges first. One full-screen canvas pass reading the screen (works on Compatibility):
+  deep blue-black, a faint pale outline where the picture's brightness changes, a slow swell, crawling grain. Every
+  `desert.pulse` is a ring of light spreading over the sand, drawn in 2D from points on the sand (not darkened, seen
+  through dunes): teal when light, warm white when heavy. Senders: people's steps and beacons (the art agent), the
+  harvesters' stamps every 1.4 s (strength 1), other worms a rumble every 0.45 s, the player's own faintly. The
+  camera rises over the sand while sensing. No text.
+- **Wake, spray, churn** (`scripts/wake.gd`): GameCommon's sand shader was not changed (its dents stop at 6.4 cm).
+  Berms either side of each near worm's path, a mesh with the sand's own material (`Sand.surface`), a sixth of the
+  radius tall, settling over 22 s, none on hard ground; a second SandSpray of the worms' own (bow fans, flank
+  sheets, a curtain on breaching, a ring on landing) in a darker sand colour (bright clumps read as white paper);
+  longer-lived dust clouds (`Wake.Cloud`, the boy's Dust living 2.4 s). The churned sand: a ribbon over the ground
+  round the front 40 bones, one small shader of its own (a live effect): wet dark sand, churning noise, rings
+  running out, the surface heaving; slopes beside it slump (`SandGround.disturb`). `desert.liquefied(x, z)`
+  (0..1): people sink in it (the art agent), harvesters sag up to 3 m.
+- **Storms** (`scripts/storms.gd`): a haboob every 140-240 s (the first after 70-110): a towering wall of billowing
+  dust (two curved bands, one picture of domed billows painted in code once, on a plain StandardMaterial3D, slid
+  each frame; no storm shader) shows upwind and rolls in over 45 s; inside 50 s the haze closes to 230 m and fogs the
+  sky, everything tints, the sun dims to a third, SandWind blows STORM; 22 s to pass. The same wall stands for ever
+  round the world's edge (`make_edge`), and the storm air closes in within 350 m of it.
+- **The world** (`scripts/desert.gd`, after the user's "Just make the play area bigger"; the coordinator's
+  option B): one round arena, the storm wall at r 2000 m (`Desert.EDGE`), ground 4160 m a side at 4 m (1.08 million
+  corners), no repeat (`PERIOD` 0; `main._wrap` kept for a repeating world, a no-op now). Regions, nearest site
+  wins softly (blend ~280 m, borders bent 260 m): plains in the middle (the start) and west and north (low crescents
+  2.5-8 m); NE a great erg (mixed dunes 18-55 m and three star dunes 80-150 m); SE linear dunes 22-45 m (ridges
+  lying along the wind); NW rock country, six sandstone massifs 70-180 m tall (steep sides, domed tops, painted
+  SANDSTONE, worms turned aside at their foot) among three times the old strange rocks; S a salt pan 5 m down. The
+  worm is turned towards the middle within 220 m of the wall and never passes 1980 m. The sky is pale and dusty,
+  the sun low (15 degrees) and warm, shadows to 420 m, the haze whole at 1800 m (depth fog, density 1). Built in
+  2.3 s on the desktop (most of it SandDunes baking and SandGround's own build); the shares, swells and big dunes
+  are worked out on coarser grids and filled in natively (`Image.resize`). **No change to GameCommon's
+  SandGround was needed**: its drawn mesh is already rings coarser each step out (a clipmap), which covers the
+  far ground at any size. Not done: heat shimmer (it would cost a full-screen pass all the time on phones).
+- **Hooks** for the net and art agents (agreed, 2026-12-20): `Worm.brain` (`Worm.Brain`: steer, boost, dive
+  held, breach one-off) shared by touch, `WormBot` and the network; `Worm.puppet`; `set_size`; `main.spawn_worm`
+  / `drop_worm` / `make_bot` / `input_enabled` / `world_period` / `play_area` / `is_playable`;
+  `props.set_time` (harvesters walk fixed rounds by the room clock) and `set_gone`; `desert.pulse`;
+  `desert.liquefied`; the edible contract (`size`, `food`, `kind`, `slot`, `uid`, `seize`, `release`,
+  `swallowed`, optional `can_take` and `reach`). WildWorms is made only with no arena (tests' `no_arena`).
+
 ## Decisions
 
 ### The worm is one skinned mesh on unparented spine bones, laid along the head's path (Claude's pick)
@@ -163,7 +221,7 @@ with its prompt. The designs are Claude's picks.
 `art/worm_skin.png` (512 x 2048) is painted by numpy in the build and packed into the .glb; the game uses the imported
 plain material. The rider uses the boy's `Toon` materials as everywhere else.
 
-### Biomes are a soft region map over the one repeating square (Claude's pick, 2026-12-20)
+### (Retired by the bounded world, round three) Biomes are a soft region map over the one repeating square (Claude's pick, 2026-12-20)
 
 - **What:** `Desert._weights` gives each of four biomes a share at every point (they add to 1): nearest-centre on the
   square (centres in a 2 x 2 checker, distances wrapped), softened as exp(-(d - nearest)/36 m), borders bent by
@@ -227,6 +285,14 @@ Known rough edges then (both since fixed: the petals are gone, the far dunes dar
 far dunes washed out pale. Still: the sand spray off the bow is hard to see from the chase camera.
 
 ## Tests owed (the user's rule: no test batteries while the game is still being shaped)
+
+- Round three: smoke passes on the bounded world (40 s, 1.6 km, body worst -0.05 m, camera 18 m over the sand and
+  2.8 m outside the skin); a probe ate an AI worm, people and skimmers and grew 5 to 6.3. Seen: worm sense (one
+  picture with harvesters and prey pulsing), the wake from above, a breach sequence, a storm coming and inside, the
+  plains, the erg and the rock country, a biome map. Owed: worm sense, spray and churn on a real phone and in a
+  browser; growth over a long ride (camera and spray at size 10-14); a worm turned back at the wall from every side;
+  a harvester swallowed by an AI worm; a storm all the way through; build time on a phone (2.3 s on the desktop);
+  the wall seen from the far side of the arena.
 
 - The size-4 round (gestures, no rider, swallow whole, no pop-in): smoke passes: body worst -0.13 m to its riding
   height, closest wild worm 11.4 m skin to skin, camera 19 m over the sand and 2.7 m outside the skin. The gesture

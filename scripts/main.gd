@@ -227,6 +227,9 @@ func swallowed(eater: Node, kind: StringName, slot: Variant, new_size: float) ->
 		(eater as Worm).set_size(new_size)
 		(eater as Worm).ate.emit(kind)
 	if thing == null:
+		# not drawn near this player (the world is 4 km across): mark it gone all the same, so it is not seen
+		# (or claimed) here until it comes back
+		_mark_gone(kind, slot)
 		return
 	if thing is Node3D and _claims.has(thing.uid):
 		_claims.erase(thing.uid)
@@ -245,6 +248,24 @@ func swallowed(eater: Node, kind: StringName, slot: Variant, new_size: float) ->
 		var at := e.head + e.forward() * Worm.RADIUS * e.size
 		at.y = desert.height_at(at.x, at.z)
 		desert.ground.spray.kick(at, Vector3.UP * (6.0 + e.size * 2.0), 8, 1.2, desert.ground.spray_colour, 0.5 * e.size)
+
+
+## How long eaten things stay gone (the server's numbers): harvesters 25 s, people and prey 40 s.
+const HARVESTER_BACK := 25.0
+const THING_BACK := 40.0
+
+
+func _mark_gone(kind: StringName, slot: Variant) -> void:
+	if kind == &"worm":
+		return
+	if kind == &"harvester":
+		props.set_gone(int(slot), HARVESTER_BACK)
+		return
+	if not (slot is Array) or (slot as Array).size() < 2:
+		return
+	var who: Node = people if kind == &"person" else prey
+	if who and who.has_method(&"set_gone"):
+		who.set_gone(int(slot[0]), int(slot[1]), THING_BACK)
 
 
 func _find(kind: StringName, slot: Variant) -> Node:
