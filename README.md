@@ -1,7 +1,7 @@
 # Wormrider (placeholder name)
 
-Be a giant sand worm in a round desert arena 4 km across (plains, a great erg of star dunes, linear dunes, sandstone
-massifs in red rock country, a salt pan; a storm wall at the edge). Steer it by swiping, speed it up, dive (worm sense:
+Be a giant sand worm in a desert 4160 m across that loops both ways (plains, a great erg of star dunes, linear dunes, sandstone
+massifs in red rock country, a salt pan). Steer it by swiping, speed it up, dive (worm sense:
 only vibrations), breach, and swallow what fits your mouth (people, prey, harvesters, smaller worms) to grow. Sand
 storms roll through. Online: up to 10 players in one drop-in room, AI worms fill it; offline it plays alone with AI
 worms. No rider any more (retired). No score, menus or story. Godot 4.8, GL Compatibility, Jolt, phone first (portrait), local
@@ -82,7 +82,7 @@ node tools/web_perf.js build <out.txt> 390x844 3 30 perf=1                      
 ## On the arcade
 
 Open to everyone, featured (5), no scores, since site PR #302 (merged 2026-12-20, build `?v=8fe2548`), which also
-put the online arena live on the site server (`/wormrider/ws`). Before that a secret early-access cart (code WORM). Build
+put the online arena live on the site server (`/wormrider/ws`). The world loops again and the churn stays where the worm passed in PR #307 (`?v=18acb6d`). Before that a secret early-access cart (code WORM). Build
 served from GitHub Pages: https://sclondon.github.io/Wormrider/build/index.html (repo Sclondon/Wormrider, public).
 Cart added in site PR #291 (merged 2026-12-20), `?v=185271c`; second round (biomes, wild worms, new head,
 harvesters and flyers) in PR #292, `?v=85b1486`; the three-plate head, bigger worms, new rocks and the swallow in PR #293; the desert people in PR #294; gestures,
