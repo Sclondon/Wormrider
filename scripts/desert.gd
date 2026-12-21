@@ -156,7 +156,8 @@ func build(focus: Node3D) -> void:
 	ground.far_heights = heights
 	ground.curved = true
 	ground.solid = false
-	ground.dent_cell = 0.15          # furrows, not footprints: the patch round the head is 77 m on a phone
+	# furrows, not footprints (0.5 m squares: 0.15 m made 25-35 ms frames every few frames in the browser, the perf pass)
+	ground.dent_cell = 0.5
 	ground.fill_seconds = Vector2(30.0, 6.0)
 	ground.spray_colour = Color(0.9, 0.76, 0.56, 0.85)
 	add_child(ground)
