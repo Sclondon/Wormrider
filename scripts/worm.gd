@@ -451,13 +451,43 @@ func _bank_along(back: float) -> float:
 	return _banks[k] if back > 0.5 else _bank
 
 
+# (2026-12-20 performance pass: the path is walked once for all the bones, one rounded sand height each, the way
+# along each bone from its neighbours; it was three walks from the head and eighteen heights a bone, 2.7 ms a worm)
 func _pose() -> void:
 	global_position = head
 	var to_skeleton := _skeleton.global_transform.affine_inverse()
 	centres.resize(BONES)
+	var gap := GAP * size
+	# every bone's place, the path walked once from the head
+	var here := Vector3(head.x, _head_lift, head.z)
+	var k := _points.size() - 1
+	var walked := 0.0
 	for i in BONES:
-		var frame := frame_at(GAP * size * i)
-		centres[i] = frame.origin
+		var want := gap * i
+		var at := here
+		while k >= 0:
+			var there := _points[k]
+			var step := Vector2(there.x - here.x, there.z - here.z).length()
+			if walked + step >= want and step > 1e-5:
+				at = here.lerp(there, (want - walked) / step)
+				break
+			walked += step
+			here = there
+			at = here
+			k -= 1
+		centres[i] = Vector3(at.x, _sand_y(at.x, at.z) + _depth + at.y, at.z)
+	for i in BONES:
+		var f := centres[maxi(i - 1, 0)] - centres[mini(i + 1, BONES - 1)]
+		if f.length_squared() < 1e-6:
+			f = forward()
+		f = f.normalized()
+		var z := -f
+		var x := Vector3.UP.cross(z)
+		if x.length_squared() < 1e-6:
+			x = Vector3.RIGHT
+		x = x.normalized()
+		var basis := Basis(x, z.cross(x), z).rotated(f, _bank_along(gap * i))
+		var frame := Transform3D(basis.orthonormalized(), centres[i])
 		var pose := to_skeleton * frame * _bind[i]
 		_skeleton.set_bone_pose_position(_bones[i], pose.origin)
 		_skeleton.set_bone_pose_rotation(_bones[i], pose.basis.get_rotation_quaternion())
@@ -475,7 +505,7 @@ func _sand(delta: float) -> void:
 	var buried := head_sand - head.y           # how far the head's middle is under the sand
 	# (the spray, the wake and the churned sand: Wake)
 	# the furrow: pressed where the body leaves the sand behind, and along the bow when it is under
-	var tail := _along(GAP * size * (BONES - 1))
+	var tail := centres[BONES - 1] if centres.size() == BONES else _along(GAP * size * (BONES - 1))
 	var tail_sand := desert.height_at(tail.x, tail.z)
 	if tail_sand - tail.y > -RADIUS * size * 0.8:
 		ground.trail(_tail_trail, Vector3(tail.x, tail_sand, tail.z), 1.4 * size, 0.06, 0.6)

@@ -3,7 +3,8 @@ extends SceneTree
 ## the size of a phone. Prints the mean and worst frames, and what each part costs: every few seconds a line, then a
 ## summary. Needs a window (it draws).
 ## "$G" --path . --audio-driver Dummy --disable-vsync --position 400,1500 --resolution 390x844 -s res://tests/perf.gd -- [--seconds=60] [--off=sense,wake,...]
-## --off turns parts off to see what they cost: sense, wake, storms, people, prey, props, wind, spray, rocks.
+## --off turns parts off to see what they cost: sense, wake, storms, people, prey, props, wind, spray, rocks, ground,
+## arena, worms (the AI worms), player (the player's worm stops).
 
 var _seconds := 60.0
 var _off: PackedStringArray = []
@@ -32,6 +33,18 @@ func _run() -> void:
 				node = main.desert.rocks
 			"spray":
 				node = main.wake.spray
+			"ground":
+				node = main.desert.ground
+			"arena":
+				node = main.arena
+			"worms":
+				for w in main.spawned:
+					w.process_mode = Node.PROCESS_MODE_DISABLED
+					w.visible = false
+				continue
+			"player":
+				main.worm.process_mode = Node.PROCESS_MODE_DISABLED
+				continue
 			_:
 				node = main.get(part)
 		if node:

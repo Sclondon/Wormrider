@@ -190,6 +190,12 @@ All of the how is Claude's pick (with the coordinator's and the net agent's numb
   are worked out on coarser grids and filled in natively (`Image.resize`). **No change to GameCommon's
   SandGround was needed**: its drawn mesh is already rings coarser each step out (a clipmap), which covers the
   far ground at any size. Not done: heat shimmer (it would cost a full-screen pass all the time on phones).
+- **Performance pass** (`tests/perf.gd`: a minute of play with the whole offline room, 9 worms, at 390x844 on
+  Compatibility, desktop, vsync off; `--off=<parts>` shows what each costs). Before: 34.9 fps mean, worst 1% of
+  frames 37.7 ms, script time ~35 ms a frame, nearly all of it the eight AI worms laying their bones (2.7 ms each:
+  every bone walked the path from the head three times and read 18 sand heights). After rewriting `Worm._pose`
+  (one walk, one height a bone, the way along from the neighbouring bones): 101 fps mean, worst 1% 17.9 ms, 214 MB.
+  Nothing cut or lowered. People, prey, wake, sense, props, storms and the ground each cost under 2 ms.
 - **Hooks** for the net and art agents (agreed, 2026-12-20): `Worm.brain` (`Worm.Brain`: steer, boost, dive
   held, breach one-off) shared by touch, `WormBot` and the network; `Worm.puppet`; `set_size`; `main.spawn_worm`
   / `drop_worm` / `make_bot` / `input_enabled` / `world_period` / `play_area` / `is_playable`;
@@ -308,8 +314,7 @@ far dunes washed out pale. Still: the sand spray off the bow is hard to see from
 
 - In a real browser: frame rate and load time (it was loaded once in Chrome on 2026-12-20: it starts and draws, no
   console errors), and on a real phone.
-- Frame rate on a phone-size window over a minute of riding (one picture run reported 37 fps early on desktop, later 60+:
-  measure properly).
+- Frame rate on a real phone and in a browser (desktop at phone size: 101 fps mean, see Performance pass).
 - Layout at 720x1170 (the arcade iframe on a phone), 844x390 and 1280x720.
 - The rider's pose for clipping with the worm's back over a whole sway loop, from all sides, and ropes meeting the
   fists.
