@@ -454,14 +454,23 @@ func _resurface(id: int) -> void:
 		_came_back(id, START_SIZE)
 
 
-## A place clear of every other worm's head, near this game's worm's copy of the world.
+## A place clear of every other worm's head: inside `Main.play_area` if the world has edges (a Rect2 over x, z that
+## Main keeps clear of the storm wall; `Main.is_playable(p)`, if it has one, turns down any point too near the wall),
+## else near this game's worm's copy of the repeating world.
 func _clear_spot() -> Vector2:
 	var best := Vector2.ZERO
 	var best_d := -1.0
 	var mine: Vector3 = main.worm.head
 	var span := period if period > 0.0 else 2000.0
+	var area: Variant = main.get(&"play_area")
+	if area is Rect2 and area.has_area():
+		best = area.get_center()
 	for _try in 24:
 		var p := Vector2(mine.x, mine.z) + Vector2(_rng.randf_range(-0.5, 0.5), _rng.randf_range(-0.5, 0.5)) * span
+		if area is Rect2 and area.has_area():
+			p = area.position + Vector2(_rng.randf(), _rng.randf()) * area.size
+			if main.has_method(&"is_playable") and not main.is_playable(p):
+				continue          # (a round arena: outside the wall's circle, or too near it)
 		var nearest := INF
 		for id in worms:
 			if alive.get(id, false):
