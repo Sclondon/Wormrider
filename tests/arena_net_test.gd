@@ -17,6 +17,14 @@ var input_off_seen := false
 var bite_id := 0
 var comeback := Vector3.INF
 var was_dark := false
+## With the real game in a looping world, A and B start 180 m short of the square's +x edge heading across it, so
+## both wrap during the run and A's bite of B comes near the seam.
+var edge := false
+var a_rel := Vector3.INF
+var b_last := Vector3.INF
+var a_path := 0.0
+var crossed := 0
+var a_wire_x := 0.0
 
 
 func _initialize() -> void:
@@ -47,6 +55,12 @@ func _process(delta: float) -> bool:
 	var arena: NetArena = main.arena
 	if arena == null:
 		return false
+	if _once("place") and main.get(&"world_period") and float(main.world_period) > 0.0 and role != "c":
+		edge = true
+		var half := float(main.world_period) * 0.5
+		main.worm.settle(Vector2(half - 180.0, 40.0 if role == "a" else -60.0), -PI * 0.5)
+		if main.get(&"camera") and main.camera.has_method(&"snap"):
+			main.camera.snap()
 	match role:
 		"a":
 			if t > 5.0 and _once("eat"):
@@ -59,6 +73,10 @@ func _process(delta: float) -> bool:
 				_check("A sees B's worm to bite", b != null)
 				if b:
 					bite_id = int(b.get_meta(&"net_id"))
+					if edge:
+						var half := arena.period * 0.5
+						var from_seam := half - absf(main.worm.head.x)
+						_check("A bites near the seam (head %.0f m from the edge, B's %.0f)" % [from_seam, half - absf(b.head.x)], from_seam < 300.0)
 					arena.claim(main.worm, &"worm", b)
 			if t > 16.0 and _once("end"):
 				_check("A is in the room (id %d)" % arena.me, arena.online and arena.me > 0)
@@ -88,15 +106,30 @@ func _process(delta: float) -> bool:
 				quit()
 		"b":
 			var a: Node3D = arena.worms.get(1)
-			if a and a.visible and arena.puppets.has(1) and t > 4.0:
+			if a and a.visible and arena.puppets.has(1) and not arena.puppets[1].samples.is_empty():
 				if a_first == Vector3.INF:
 					a_first = a.head
-				if last_p != Vector3.INF:
-					var d: Vector3 = a.head - last_p
-					if arena.period > 0.0:      # (a repeating world: the copy drawn changes when B's own worm moves far)
-						d.x -= roundf(d.x / arena.period) * arena.period
-						d.z -= roundf(d.z / arena.period) * arena.period
+				# A's step = how it moved against B's worm + how B's worm moved (B's own wrap taken out: the
+				# whole world moves with it), so a puppet jumping a whole square would show
+				var rel: Vector3 = a.head - main.worm.head
+				if a_rel != Vector3.INF:
+					var b_step: Vector3 = main.worm.head - b_last
+					if arena.period > 0.0:
+						b_step.x -= roundf(b_step.x / arena.period) * arena.period
+						b_step.z -= roundf(b_step.z / arena.period) * arena.period
+					var d: Vector3 = rel - a_rel + b_step
+					d.y = 0.0
+					if b_step.length() > 200.0:
+						d = Vector3.ZERO          # (the frame B's own worm is put down elsewhere: not A's move)
+					a_path += d.length()
 					worst_step = maxf(worst_step, d.length() / maxf(delta, 0.001))      # as a speed: frames are slow with three games running
+				a_rel = rel
+				b_last = main.worm.head
+				var wx: float = arena._to_wire(a.head).x
+				if arena.period > 0.0 and absf(wx) > arena.period * 0.4 and signf(wx) != signf(a_wire_x) and a_wire_x != 0.0:
+					crossed += 1
+					print("B: A crossed at t %.2f, B swallowed: %s" % [t, arena._dying >= 0.0])
+				a_wire_x = wx
 				last_p = a.head
 			darkest = maxf(darkest, arena._fade.color.a)
 			if arena._fade.color.a > 0.95:
@@ -109,7 +142,9 @@ func _process(delta: float) -> bool:
 				_check("B is in the room (id %d)" % arena.me, arena.online and arena.me > 1)
 				_check("B runs no AI worms", arena.bots.is_empty())
 				_check("B sees A and its %d AI worms" % (NetArena.FILL_TO - 2), arena.puppets.size() == NetArena.FILL_TO - 1)
-				_check("A's worm moves on B's screen (%.1f m)" % (a.head.distance_to(a_first) if a else 0.0), a != null and a.head.distance_to(a_first) > 20.0)
+				_check("A's worm moves on B's screen (%.1f m)" % a_path, a != null and a_path > 20.0)
+				if edge:
+					_check("A crossed the square's edge on B's screen (%d)" % crossed, crossed >= 1)
 				_check("A's worm glides, no jumps (fastest it moved between frames %.0f m/s; its boost is %.0f)" % [worst_step, 32.0 * sqrt(a.size if a else 3.0)], a != null and worst_step < 1.5 * 32.0 * sqrt(a.size))
 				_check("A's growth seen on B (%.3f, the server's %.3f)" % [a.size if a else 0.0, arena.sizes.get(1, 0.0)], a != null and absf(a.size - arena.sizes.get(1, 0.0)) < 0.01 and a.size >= sqrt(18.0) - 0.002)
 				var mine: Array = arena.eaten.filter(func(p: Array) -> bool: return p[1] == &"worm" and int(p[2]) == arena.me)

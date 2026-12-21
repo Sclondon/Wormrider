@@ -381,8 +381,9 @@ far dunes washed out pale. Still: the sand spray off the bow is hard to see from
   played once on both screens, growth seen on both, the swallowed one fades and comes back small, the AI worms
   handed over when the host leaves, and the offline room; rerun on the bounded 4 km world and again on the looping
   4160 m square (AI worms drawn at their nearest copies, the swallowed worm back on open sand in the play area, a
-  person and a skimmer gone on both screens). Not yet: a worm crossing the square's edge in a two-copy run, a web
-  build, a phone, the live server.
+  person and a skimmer gone on both screens). With the real game in a looping world the test starts A and B 180 m
+  short of the edge: A crosses it on B's screen with no jump (worst 66 m/s between frames, its boost 66) and bites B
+  33 m past the seam, agreed on both screens. Not yet: a web build, a phone, the live server.
 - **The repeating world:** positions on the wire are the world's metres wrapped into the square; remote worms are
   drawn at the copy nearest your worm. Only `_to_wire`, `_from_wire`, `_apart` and `_keep_near` know of it
   (`period` 0: a world that doesn't repeat).
