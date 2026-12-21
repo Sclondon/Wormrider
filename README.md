@@ -1,9 +1,10 @@
 # Wormrider (placeholder name)
 
-Be a giant sand worm (about 240 m long) crossing a desert of four kinds of country (dune sea, short dunes, salt flats,
-red rock), with wild worms, walking harvesters and people in suits. Steer it, speed it up, take it under the sand,
-burst up out of it and swallow harvesters whole. No rider any more (retired).
-First playable only: no score, menus or story yet. Godot 4.8, GL Compatibility, Jolt, phone first (portrait), local
+Be a giant sand worm in a round desert arena 4 km across (plains, a great erg of star dunes, linear dunes, sandstone
+massifs in red rock country, a salt pan; a storm wall at the edge). Steer it by swiping, speed it up, dive (worm sense:
+only vibrations), breach, and swallow what fits your mouth (people, prey, harvesters, smaller worms) to grow. Sand
+storms roll through. Online: up to 10 players in one drop-in room, AI worms fill it; offline it plays alone with AI
+worms. No rider any more (retired). No score, menus or story. Godot 4.8, GL Compatibility, Jolt, phone first (portrait), local
 repo Sclondon/Wormrider. Started 2026-12-20.
 
 ## Controls
@@ -79,7 +80,8 @@ cp art/worm_skin.png models/worm_worm_skin.png                                  
 
 ## On the arcade
 
-Secret, early-access cart (no scores): type **WORM** into WaysideOS on scareathon.rip / waysidestation.com. Build
+Open to everyone, featured (5), no scores, since site PR #302 (merged 2026-12-20, build `?v=8fe2548`), which also
+put the online arena live on the site server (`/wormrider/ws`). Before that a secret early-access cart (code WORM). Build
 served from GitHub Pages: https://sclondon.github.io/Wormrider/build/index.html (repo Sclondon/Wormrider, public).
 Cart added in site PR #291 (merged 2026-12-20), `?v=185271c`; second round (biomes, wild worms, new head,
 harvesters and flyers) in PR #292, `?v=85b1486`; the three-plate head, bigger worms, new rocks and the swallow in PR #293; the desert people in PR #294; gestures,

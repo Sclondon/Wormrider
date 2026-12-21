@@ -40,7 +40,11 @@ planet (a new spherical ground replacing most of SandGround). Nothing built.
 
 - The name **Wormrider** (placeholder), the folder; public repo Sclondon/Wormrider (Pages from main /).
 - The cart (coordinator's defaults, 2026-12-20, after the user's "Put it on the arcade so I can test"): secret,
-  code WORM, early access, no scores, phone, 9:16; tagline "Ride a sand worm."
+  code WORM, early access, no scores, phone, 9:16. Released to everyone after the user's "release it" (site PR
+  #302, 2026-12-20, build 8fe2548): featured 5, tagline "Be the sand worm. Eat and grow.", back note "Swipe to
+  steer. Flick up to breach, down to dive." (wording Claude's), the arena live. Checked after the deploy: a headless
+  copy joined the live `/wormrider/ws` and hosted the AI worms; the build loads in Chrome with no console errors
+  (desert built in 4.3 s there).
 - Godot 4.8 (what is installed), GL Compatibility, Jolt, **phone first** (portrait 390x844, then landscape and desktop),
   gestures with nothing on screen (the user's call, above), keys and a pad as extras.
 - First playable scope: ride, steer, boost, dive, breach. No score, menus, story or sounds.
