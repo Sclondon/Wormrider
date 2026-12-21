@@ -1,0 +1,120 @@
+extends SceneTree
+## Two copies of the game in one online room (run by tools/arena_net_test.sh), and one with no server.
+## Copy A joins first (so it runs the room's AI worms), eats three harvesters to outgrow B, then swallows B's worm.
+## Copy B joins second, watches A move and grow, is swallowed, and comes back. Copy C has no server: its own room.
+##   godot --headless --path . --audio-driver Dummy --max-fps 60 -s res://tests/arena_net_test.gd -- --server=<url> --role=a|b|c
+## Against the stand-in Main (tests/net/stub_main.gd) unless --game, which loads the real main.tscn.
+
+var main: Node
+var role := "a"
+var t := 0.0
+var steps := {}
+var a_first := Vector3.INF
+var last_p := Vector3.INF
+var worst_step := 0.0
+var darkest := 0.0
+var input_off_seen := false
+
+
+func _initialize() -> void:
+	var game := false
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--role="):
+			role = a.trim_prefix("--role=")
+		if a == "--game":
+			game = true
+	if game:
+		main = (load("res://main.tscn") as PackedScene).instantiate()
+		root.add_child(main)
+	else:
+		main = (load("res://tests/net/stub_main.gd") as GDScript).new()
+		root.add_child(main)
+		main.start(NetArena.server_from_args())
+
+
+func _once(key: String) -> bool:
+	if steps.has(key):
+		return false
+	steps[key] = true
+	return true
+
+
+func _process(delta: float) -> bool:
+	t += delta
+	var arena: NetArena = main.arena
+	if arena == null:
+		return false
+	match role:
+		"a":
+			if t > 5.0 and _once("eat"):
+				for slot in [1, 2, 3]:
+					arena.claim(main.worm, &"harvester", slot)
+			if t > 6.5 and _once("bite"):
+				var b := _player_puppet(arena)
+				_check("A sees B's worm to bite", b != null)
+				if b:
+					arena.claim(main.worm, &"worm", b)
+			if t > 16.0 and _once("end"):
+				_check("A is in the room (id %d)" % arena.me, arena.online and arena.me > 0)
+				_check("A runs the room's AI worms (%d with two players in)" % arena.bots.size(), arena.bots.size() == NetArena.FILL_TO - 2)
+				var kinds: Array = main.played.map(func(p: Array) -> String: return String(p[1]))
+				_check("A played three harvesters and a worm (%s)" % str(kinds), kinds.count("harvester") == 3 and kinds.count("worm") == 1)
+				_check("A grew to %.3f (sqrt 18 = 4.243)" % main.worm.size, absf(main.worm.size - sqrt(18.0)) < 0.002)
+				var b := _player_puppet(arena)
+				_check("B came back on A's screen", b != null and arena.alive.get(int(b.get_meta(&"net_id")), false) and b.visible)
+				quit()
+		"b":
+			var a: Node3D = arena.worms.get(1)
+			if a and a.visible and arena.puppets.has(1) and t > 4.0:
+				if a_first == Vector3.INF:
+					a_first = a.head
+				if last_p != Vector3.INF:
+					var d: Vector3 = a.head - last_p
+					d.x -= roundf(d.x / 768.0) * 768.0      # (the copy drawn changes when B's own worm moves far)
+					d.z -= roundf(d.z / 768.0) * 768.0
+					worst_step = maxf(worst_step, d.length())
+				last_p = a.head
+			darkest = maxf(darkest, arena._fade.color.a)
+			if not main.input_enabled:
+				input_off_seen = true
+			if t > 10.0 and _once("end"):
+				_check("B is in the room (id %d)" % arena.me, arena.online and arena.me > 1)
+				_check("B runs no AI worms", arena.bots.is_empty())
+				_check("B sees A and its %d AI worms" % (NetArena.FILL_TO - 2), arena.puppets.size() == NetArena.FILL_TO - 1)
+				_check("A's worm moves on B's screen (%.1f m)" % (a.head.distance_to(a_first) if a else 0.0), a != null and a.head.distance_to(a_first) > 20.0)
+				_check("A's worm glides, no jumps (worst step a frame %.2f m)" % worst_step, worst_step < 1.5)
+				_check("A's growth seen on B (%.3f)" % (a.size if a else 0.0), a != null and absf(a.size - sqrt(18.0)) < 0.002)
+				var mine: Array = main.played.filter(func(p: Array) -> bool: return p[1] == &"worm" and p[2] == main.worm)
+				_check("B saw its own worm swallowed by A", mine.size() == 1 and mine[0][0] == 1)
+				_check("B's screen went dark (%.2f) and input stopped meanwhile" % darkest, darkest > 0.95 and input_off_seen)
+				_check("B came back small (%.2f), input back, screen clear" % main.worm.size, arena.alive.get(arena.me, false) and is_equal_approx(main.worm.size, NetArena.START_SIZE) and main.input_enabled and arena._fade.color.a < 0.01)
+			if t > 20.0 and _once("host"):
+				_check("B runs the AI worms once A has gone (%d)" % arena.bots.size(), arena.bots.size() == NetArena.FILL_TO - 1 and arena.puppets.is_empty())
+				quit()
+		"c":
+			if t > 4.0 and _once("eat"):
+				_check("C plays alone with its own AI worms (%d)" % arena.bots.size(), not arena.online and arena.bots.size() == NetArena.FILL_TO - 1)
+				arena.claim(main.worm, &"harvester", 5)
+			if t > 4.5 and _once("again"):
+				arena.claim(main.worm, &"harvester", 5)
+			if t > 5.5 and _once("end"):
+				_check("C's swallow judged at once, once (%d), grew to %.3f" % [main.played.size(), main.worm.size], main.played.size() == 1 and absf(main.worm.size - sqrt(10.5)) < 0.002)
+				var moving := 0
+				for id in arena.bots:
+					if arena.worms[id].head.distance_to(Vector3.ZERO) > 1.0:
+						moving += 1
+				_check("C's AI worms move (%d)" % moving, moving == NetArena.FILL_TO - 1)
+				quit()
+	return false
+
+
+func _player_puppet(arena: NetArena) -> Node3D:
+	for id in arena.puppets:
+		var w: Node3D = arena.worms[id]
+		if not w.get_meta(&"net_bot", false):
+			return w
+	return null
+
+
+func _check(what: String, ok: bool) -> void:
+	print(("PASS " if ok else "FAIL ") + role.to_upper() + ": " + what)

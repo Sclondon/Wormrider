@@ -260,3 +260,37 @@ far dunes washed out pale. Still: the sand spray off the bow is hard to see from
 - The head: the plates through a whole open/shut in game from all sides (seen in Blender from six views, and once
   in game from the side mid-breach); the stretched band across the fold up close; the rider standing in the channel between the ridges over a sway loop.
 - Far dunes on a real phone and in the browser.
+
+## Decision: the online arena (2026-12-20; the user asked for "an online io arena"; the how is Claude's pick)
+
+- **What:** a drop-in room on the site server, `/wormrider/ws` (`server/wormrider/arena.js`, `server/routes/wormrider.js`
+  in scareathon-v3), like Waddle Waltz's: no rounds, join and play, up to 10 players, AI worms fill it to 9 worms.
+  Client: `scripts/net.gd` (`NetLink`, the socket) and `scripts/net_arena.gd` (`NetArena`, the room).
+- **Who decides what:** each game moves its own worm and sends its head 10 times a second (19 bytes a worm); other
+  players' worms are puppets (`Worm.puppet`) drawn 0.15 s behind, between snapshots. The room's host (the game in
+  longest) runs the AI worms (`WormBot`) and sends them with its own. **The server judges every swallow and owns
+  every size**: a game asks (`arena.claim(eater, kind, target)`), the server checks it (eater alive, past its 3 s
+  of safety, at least 1.2 times a worm it eats, close enough by its last snapshots; a thing not already eaten) and
+  tells the whole room (`ate`), and only then does any game play it (`Main.swallowed`). First claim wins (Gulp's
+  rule), so two worms can never eat each other.
+- **Why the server and not the host:** the server already sees every snapshot, so judging there costs a few lines,
+  needs no hand-over when the host leaves, and a host on a slow phone doesn't delay everyone's swallows. Movement
+  stays with each game (io-style), so steering never waits on the network.
+- **Shared things:** harvesters, people and prey are fixed slots in the world (Props, People, Prey), walking by the
+  room's shared clock (`set_time`); eaten ones are gone by slot (`set_gone`) for 25 s (harvesters) or 40 s. Each
+  person's running about is local.
+- **Growth (Claude's picks):** sizes in the game's `size`; start 3, at most 14; by area, new = sqrt(size^2 + gain):
+  a worm gives 0.5 x its size^2, a harvester 1.5, a person 0.12, the prey kinds their own (`GAINS`, the same table
+  on the server).
+- **Swallowed:** the screen fades to black, the worm comes up at size 3 somewhere clear of other worms 1.8 s later,
+  fades in. No words, no leaderboard.
+- **The repeating world:** positions on the wire are the world's metres wrapped into the square; remote worms are
+  drawn at the copy nearest your worm. Only `_to_wire`, `_from_wire`, `_apart` and `_keep_near` know of it
+  (`period` 0: a world that doesn't repeat).
+- **Offline:** if the server can't be reached or drops, `NetArena` is the room: it runs 8 AI worms and judges claims
+  at once with the same rules. `--server=off` plays alone; `--server=<url>` picks a server.
+- **Best practice:** client-side movement with snapshot interpolation and an authoritative judge for hits is the
+  usual io-game shape (agar.io-style servers judge eating); our Gulp and Waddle Waltz rooms did the same pieces.
+- **Test:** `sh tools/arena_net_test.sh <scareathon-v3/server> [out dir] [--game]` runs the route alone
+  (`tools/dev_relay.mjs`, port 3117), two copies and one with no server. Without `--game` it uses a stand-in Main
+  (`tests/net/stub_main.gd`), which tests the net layer alone.
