@@ -57,7 +57,7 @@ func _process(delta: float) -> bool:
 			if t > 16.0 and _once("end"):
 				_check("A is in the room (id %d)" % arena.me, arena.online and arena.me > 0)
 				_check("A runs the room's AI worms (%d with two players in)" % arena.bots.size(), arena.bots.size() == NetArena.FILL_TO - 2)
-				var kinds: Array = main.played.map(func(p: Array) -> String: return String(p[1]))
+				var kinds: Array = arena.eaten.map(func(p: Array) -> String: return String(p[1]))
 				_check("A played three harvesters and a worm (%s)" % str(kinds), kinds.count("harvester") == 3 and kinds.count("worm") == 1)
 				_check("A grew to %.3f (sqrt 18 = 4.243)" % main.worm.size, absf(main.worm.size - sqrt(18.0)) < 0.002)
 				var b := _player_puppet(arena)
@@ -84,7 +84,7 @@ func _process(delta: float) -> bool:
 				_check("A's worm moves on B's screen (%.1f m)" % (a.head.distance_to(a_first) if a else 0.0), a != null and a.head.distance_to(a_first) > 20.0)
 				_check("A's worm glides, no jumps (worst step a frame %.2f m)" % worst_step, worst_step < 1.5)
 				_check("A's growth seen on B (%.3f)" % (a.size if a else 0.0), a != null and absf(a.size - sqrt(18.0)) < 0.002)
-				var mine: Array = main.played.filter(func(p: Array) -> bool: return p[1] == &"worm" and p[2] == main.worm)
+				var mine: Array = arena.eaten.filter(func(p: Array) -> bool: return p[1] == &"worm" and int(p[2]) == arena.me)
 				_check("B saw its own worm swallowed by A", mine.size() == 1 and mine[0][0] == 1)
 				_check("B's screen went dark (%.2f) and input stopped meanwhile" % darkest, darkest > 0.95 and input_off_seen)
 				_check("B came back small (%.2f), input back, screen clear" % main.worm.size, arena.alive.get(arena.me, false) and is_equal_approx(main.worm.size, NetArena.START_SIZE) and main.input_enabled and arena._fade.color.a < 0.01)
@@ -98,7 +98,7 @@ func _process(delta: float) -> bool:
 			if t > 4.5 and _once("again"):
 				arena.claim(main.worm, &"harvester", 5)
 			if t > 5.5 and _once("end"):
-				_check("C's swallow judged at once, once (%d), grew to %.3f" % [main.played.size(), main.worm.size], main.played.size() == 1 and absf(main.worm.size - sqrt(10.5)) < 0.002)
+				_check("C's swallow judged at once, once (%d), grew to %.3f" % [arena.eaten.size(), main.worm.size], arena.eaten.size() == 1 and absf(main.worm.size - sqrt(10.5)) < 0.002)
 				var moving := 0
 				for id in arena.bots:
 					if arena.worms[id].head.distance_to(Vector3.ZERO) > 1.0:

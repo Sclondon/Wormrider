@@ -66,8 +66,8 @@ var alive := {}
 var bots := {}
 ## id -> {samples, offset, last_ms, last_t, settle}, for puppets.
 var puppets := {}
-## Seen in tests: how many swallows this game has been told of, and how many it played.
-var ate_count := 0
+## Every swallow this game has been told of, as [eater id, kind, slot or prey id (a String), eater's new size].
+var eaten: Array = []
 
 var period := 0.0
 var _send := 0.0
@@ -383,7 +383,7 @@ func _judge(by: int, kind: StringName, v: String) -> void:
 
 ## Somebody swallowed something (the judge has spoken): play it, grow the eater, and see to the swallowed.
 func _ate(a: int, kind: StringName, v: String, new_size: float) -> void:
-	ate_count += 1
+	eaten.append([a, kind, v, new_size])
 	sizes[a] = new_size
 	var target: Variant = _target_of(kind, v)
 	if kind == &"worm":
