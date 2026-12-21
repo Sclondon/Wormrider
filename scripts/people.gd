@@ -10,10 +10,10 @@ extends Node3D
 ## live. They stand on the sand by Desert.height_at (the sand here has no collider); footprints are pressed in by
 ## hand (SandGround.mark) near the player.
 ##
-## Shared online (the net agent's arena), as Prey: every group has a fixed home in the repeating square and a route
-## from (SEED, group, the clock); set_time(t) gives the room clock, set_gone(group, index, seconds) the eaten ones.
-## Each person's running about, fleeing and riding is local. A person is drawn at the copy of its place nearest the
-## player, within SHOWN of it (a speck there).
+## Shared online (the net agent's arena), as Prey: every group has a fixed home in the round arena (clear of the massifs) and a
+## route from (SEED, group, the clock); set_time(t) gives the room clock, set_gone(group, index, seconds) the eaten ones.
+## Each person's running about, fleeing and riding is local. A person is drawn within SHOWN of the player (a speck
+## there).
 ##
 ## The lure beacon (Claude's design): a ceramic tuning-fork pylon (models/prey_beacon.glb, tools/build_prey.py),
 ## struck once a second (its `beat` clip), each beat a strong shake in the sand (desert.pulse) that worm sense shows.
@@ -23,7 +23,7 @@ extends Node3D
 const MODEL := "res://models/suited.glb"
 const BEACON := "res://models/prey_beacon.glb"
 const SEED := 2027
-const GROUPS := 7
+const GROUPS := 16
 const IN_GROUP := Vector2i(3, 5)
 ## Their size: the boy is 1.25 m; grown people.
 const SIZE := 1.35
@@ -165,7 +165,7 @@ func _ready() -> void:
 		var rng := RandomNumberGenerator.new()
 		rng.seed = SEED * 7919 + g * 104729
 		var radius := rng.randf_range(60.0, 160.0)
-		var group := {home = Vector2(rng.randf(), rng.randf()) * Desert.SIDE, radius = radius, w = WALK / radius,
+		var group := {home = _home(rng, radius), radius = radius, w = WALK / radius,
 			p1 = rng.randf() * TAU, p2 = rng.randf() * TAU, phase = rng.randf() * CYCLE, offset = Vector2.ZERO,
 			fleeing = 0.0, members = [], beacon = null, beacon_at = Vector2.ZERO, boarded_cycle = -1, beat = 0.0}
 		var count := rng.randi_range(IN_GROUP.x, IN_GROUP.y)
@@ -187,6 +187,7 @@ func _ready() -> void:
 			person.process_priority = 2
 			person.visible = false
 			add_child(person)
+			person.process_mode = Node.PROCESS_MODE_DISABLED
 			var a := TAU * float(i) / float(count) + rng.randf() * 0.5
 			group.members.append({person = person, slot = Vector2(cos(a), sin(a)) * rng.randf_range(1.5, 4.0),
 				ring = Vector2(cos(a), sin(a)) * rng.randf_range(11.0, 15.0), shown = false, fall = Vector3.ZERO,
@@ -230,8 +231,26 @@ func _cycle(group: Dictionary) -> Array:
 	return [int(floor(t / CYCLE)), fmod(t, CYCLE)]
 
 
-func _nearest_copy(at: Vector2, head: Vector3) -> Vector2:
-	return at + Vector2(roundf((head.x - at.x) / Desert.SIDE), roundf((head.z - at.y) / Desert.SIDE)) * Desert.SIDE
+## (The world was a repeating square; it is one bounded round arena now: a place is only where it is.)
+func _nearest_copy(at: Vector2, _head: Vector3) -> Vector2:
+	return at
+
+
+## A home for a group whose route wanders `radius` round it: inside the arena with room for the route, clear of
+## the sandstone massifs (people are kept off them). The same on every machine.
+func _home(rng: RandomNumberGenerator, radius: float) -> Vector2:
+	var at := Vector2.ZERO
+	for attempt in 40:
+		var reach := maxf(Desert.EDGE - 300.0 - radius, 100.0)
+		at = Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * reach
+		var clear := true
+		for m: Vector4 in desert.massifs:
+			if at.distance_to(Vector2(m.x, m.y)) < m.z + radius + 40.0:
+				clear = false
+				break
+		if clear:
+			break
+	return at
 
 
 func _process(delta: float) -> void:
@@ -265,6 +284,10 @@ func _update_group(g: int, group: Dictionary, head: Vector3, delta: float) -> vo
 		group.fleeing = maxf(group.fleeing - delta, 0.0)
 		if group.fleeing == 0.0:
 			group.offset = group.offset.move_toward(Vector2.ZERO, WALK * delta)
+	# (never run out through the storm wall)
+	var out: Vector2 = _route(group, walked) + group.offset
+	if out.length() > Desert.EDGE - 40.0:
+		group.offset -= out.normalized() * (out.length() - (Desert.EDGE - 40.0))
 	var near := Vector2(centre.x - head.x, centre.y - head.z).length() < SHOWN
 	if group.beacon:
 		_update_beacon(g, group, cycle, waiting, centre, threat, near, delta)
@@ -278,6 +301,8 @@ func _update_group(g: int, group: Dictionary, head: Vector3, delta: float) -> vo
 		if show != m.shown:
 			m.shown = show
 			person.visible = show
+			# (one far off costs nothing: not moved, not posed)
+			person.process_mode = Node.PROCESS_MODE_INHERIT if show else Node.PROCESS_MODE_DISABLED
 			if show:
 				person.add_to_group(&"edible")
 			else:

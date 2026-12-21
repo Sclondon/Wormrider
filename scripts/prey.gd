@@ -4,15 +4,13 @@ extends Node3D
 ## in Blender by tools/build_prey.py: herds of skimmers (grazers), burrowing delvers, the people's skiffs, survey
 ## tripods, a caravan of crawler cars, and the colossus. Each walks, rolls or hovers with its own keyed clips.
 ##
-## Shared online (the net agent's arena): every group has a fixed home in the repeating square and a route worked out
-## from (SEED, group, the clock), so every machine has the same things in the same places; the room clock comes in by
+## Shared online (the net agent's arena): every group has a fixed home in the round arena (clear of the massifs) and a
+## route worked out from (SEED, group, the clock), so every machine has the same things in the same places; the room clock comes in by
 ## set_time(t) and eaten ones by set_gone(group, index, seconds). Fleeing from worms, and diving, are local looks on
 ## top of that. Groups are numbered across all kinds, so [group, index] alone names a thing.
 ##
-## Drawn where the world repeats: a thing is at its home plus any whole number of squares, so a copy is drawn
-## wherever one is within its kind's draw distance of the player, grown in over the last stretch of it (small ones
-## grow in far off as specks; the big ones only at the haze, where they can't be seen). No pop-in, nothing jumps
-## when the world is moved back a square.
+## Drawn within its kind's draw distance of the player, grown in over the last stretch of it (small ones grow in far
+## off as specks; the big ones only at the haze, Desert.FOG_END, where they can't be seen). No pop-in.
 ##
 ## Edible (group "edible"): each drawn copy is an Item with `size`, `food`, `kind`, `slot`, `uid`, and seize(),
 ## release(), swallowed(). Shakes the sand through desert.pulse(at, strength) (worm sense), if it has it.
@@ -26,24 +24,24 @@ const GONE := 40.0
 ## it adds); speeds (m/s) along its route and running; how near a worm sends it off; its clips and the speeds they
 ## were keyed at; how it moves; how far off it is drawn; how it shakes the sand.
 const KINDS := {
-	&"skimmer": {model = "res://models/prey_skimmer.glb", groups = 3, count = Vector2i(6, 9), size = 2.0,
+	&"skimmer": {model = "res://models/prey_skimmer.glb", groups = 10, count = Vector2i(6, 9), size = 2.0,
 		food = 0.15, walk = 1.6, flee = 5.0, fright = 120.0, idle = &"idle", move = &"walk", run = &"run",
 		move_speed = 1.6, run_speed = 5.0, style = &"herd", spread = 3.0, draw = 360.0, grow = 60.0,
 		pulse = 0.1, every = 1.0},
-	&"delver": {model = "res://models/prey_delver.glb", groups = 2, count = Vector2i(3, 5), size = 2.2, food = 0.3,
+	&"delver": {model = "res://models/prey_delver.glb", groups = 6, count = Vector2i(3, 5), size = 2.2, food = 0.3,
 		walk = 3.0, flee = 6.0, fright = 90.0, idle = &"idle", move = &"crawl", run = &"crawl", move_speed = 3.0,
 		run_speed = 3.0, style = &"burrow", spread = 6.0, draw = 360.0, grow = 60.0, pulse = 0.3, every = 1.2},
-	&"skiff": {model = "res://models/prey_skiff.glb", groups = 2, count = Vector2i(1, 2), size = 3.4, food = 0.6,
+	&"skiff": {model = "res://models/prey_skiff.glb", groups = 5, count = Vector2i(1, 2), size = 3.4, food = 0.6,
 		walk = 8.0, flee = 20.0, fright = 220.0, idle = &"hover", move = &"hover", run = &"hover", move_speed = 0.0,
 		run_speed = 0.0, style = &"hover", spread = 14.0, draw = 700.0, grow = 120.0, pulse = 0.2, every = 1.0},
-	&"tripod": {model = "res://models/prey_tripod.glb", groups = 2, count = Vector2i(1, 2), size = 8.0, food = 1.0,
+	&"tripod": {model = "res://models/prey_tripod.glb", groups = 5, count = Vector2i(1, 2), size = 8.0, food = 1.0,
 		walk = 2.4, flee = 4.5, fright = 140.0, idle = &"idle", move = &"walk", run = &"walk", move_speed = 2.4,
 		run_speed = 2.4, style = &"walker", spread = 16.0, draw = 700.0, grow = 120.0, pulse = 0.6, every = 0.5},
-	&"crawler": {model = "res://models/prey_crawler.glb", groups = 1, count = Vector2i(3, 3), size = 9.0, food = 2.0,
+	&"crawler": {model = "res://models/prey_crawler.glb", groups = 3, count = Vector2i(3, 3), size = 9.0, food = 2.0,
 		walk = 4.0, flee = 7.0, fright = 200.0, idle = &"roll", move = &"roll", run = &"roll", move_speed = 4.0,
 		run_speed = 4.0, style = &"train", spread = 21.0, draw = Desert.FOG_END, grow = 150.0, pulse = 1.0,
 		every = 1.0},
-	&"colossus": {model = "res://models/prey_colossus.glb", groups = 1, count = Vector2i(1, 1), size = 29.0,
+	&"colossus": {model = "res://models/prey_colossus.glb", groups = 2, count = Vector2i(1, 1), size = 29.0,
 		food = 6.0, walk = 1.7, flee = 2.6, fright = 90.0, idle = &"idle", move = &"walk", run = &"walk",
 		move_speed = 1.7, run_speed = 1.7, style = &"giant", spread = 0.0, draw = Desert.FOG_END, grow = 150.0,
 		pulse = 3.0, every = 2.5},
@@ -123,7 +121,7 @@ func _add_group(kind: StringName, spec: Dictionary) -> void:
 	rng.seed = SEED * 7919 + g * 104729
 	var count := rng.randi_range(spec.count.x, spec.count.y)
 	var radius := rng.randf_range(90.0, 220.0)
-	var group := {kind = kind, spec = spec, home = Vector2(rng.randf(), rng.randf()) * Desert.SIDE,
+	var group := {kind = kind, spec = spec, home = _home(rng, radius),
 		radius = radius, w = spec.walk / radius, p1 = rng.randf() * TAU, p2 = rng.randf() * TAU,
 		offset = Vector2.ZERO, fleeing = 0.0, beat = rng.randf() * spec.every, members = []}
 	for i in count:
@@ -184,6 +182,10 @@ func _update_group(g: int, group: Dictionary, head: Vector3, delta: float) -> vo
 		if group.fleeing == 0.0:
 			# back towards its route, slowly (out of sight it will long since have got there)
 			group.offset = group.offset.move_toward(Vector2.ZERO, spec.walk * 0.5 * delta)
+	# (never run out through the storm wall)
+	var out: Vector2 = (route[0] as Vector2) + group.offset
+	if out.length() > Desert.EDGE - 40.0:
+		group.offset -= out.normalized() * (out.length() - (Desert.EDGE - 40.0))
 	var speed: float = spec.flee if group.fleeing > 0.0 else spec.walk
 	# the shakes in the sand
 	group.beat -= delta
@@ -232,17 +234,12 @@ func _update_member(g: int, group: Dictionary, m: Dictionary, route: Array, spee
 		var under: bool = fmod(_time + m.phase, 40.0) > 25.0 or group.fleeing > 0.0
 		m.depth = move_toward(m.depth, UNDER if under else 0.0, 1.6 * delta)
 	var gone := is_gone(g, m.index)
-	# the copies within its draw distance
+	# drawn when within its kind's draw distance (one bounded world: no copies)
 	var want: Array[Vector3] = []
 	if not gone and m.depth < UNDER - 0.05:
-		var base := _nearest_copy(pos, head)
-		var reach := int(ceil(spec.draw / Desert.SIDE))
-		for kx in range(-reach, reach + 1):
-			for kz in range(-reach, reach + 1):
-				var c := base + Vector2(kx, kz) * Desert.SIDE
-				var d := Vector2(c.x - head.x, c.y - head.z).length()
-				if d < spec.draw:
-					want.append(Vector3(c.x, d, c.y))
+		var d := Vector2(pos.x - head.x, pos.y - head.z).length()
+		if d < spec.draw:
+			want.append(Vector3(pos.x, d, pos.y))
 	var items: Array = m.items
 	while items.size() < want.size():
 		items.append(_make_item(g, kind, spec, m.index))
@@ -333,9 +330,26 @@ func _animate(item: Item, spec: Dictionary, speed: float, distance: float) -> vo
 	anim.speed_scale = rate
 
 
-## The copy of a square-position nearest `head`.
-func _nearest_copy(at: Vector2, head: Vector3) -> Vector2:
-	return at + Vector2(roundf((head.x - at.x) / Desert.SIDE), roundf((head.z - at.y) / Desert.SIDE)) * Desert.SIDE
+## (The world was a repeating square; it is one bounded round arena now: a place is only where it is.)
+func _nearest_copy(at: Vector2, _head: Vector3) -> Vector2:
+	return at
+
+
+## A home for a group whose route wanders `radius` round it: inside the arena (Desert.EDGE) with room for the
+## route, and clear of the sandstone massifs (desert.massifs: x, z, radius, height). The same on every machine.
+func _home(rng: RandomNumberGenerator, radius: float) -> Vector2:
+	var at := Vector2.ZERO
+	for attempt in 40:
+		var reach := maxf(Desert.EDGE - 300.0 - radius, 100.0)
+		at = Vector2.from_angle(rng.randf() * TAU) * sqrt(rng.randf()) * reach
+		var clear := true
+		for m: Vector4 in desert.massifs:
+			if at.distance_to(Vector2(m.x, m.y)) < m.z + radius + 40.0:
+				clear = false
+				break
+		if clear:
+			break
+	return at
 
 
 ## The nearest point of any worm's body to `at`, beyond its skin.
