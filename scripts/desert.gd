@@ -47,6 +47,8 @@ var shares: Array[PackedFloat32Array] = []
 var rocks: Rocks
 ## The harvesters and kites (Main sets it), for worms to keep out of the harvesters' legs.
 var props: Props
+## The worms' wake, spray and churned sand (Wake sets it).
+var wake: Wake
 var _waves: Array[Vector3] = []
 
 ## Vibrations in the sand, for worm sense: a small pool (the oldest is given up for a new one). Each is
@@ -69,6 +71,12 @@ func pulse(at: Vector3, strength: float) -> void:
 	else:
 		pulses[_next_pulse] = p
 		_next_pulse = (_next_pulse + 1) % PULSES
+
+
+## How churned (liquefied) the sand is at (x, z) by the worms near it, 0..1: people sink and flounder in it,
+## harvesters sag.
+func liquefied(x: float, z: float) -> float:
+	return wake.liquefied(x, z) if wake else 0.0
 
 
 ## The world moved back a whole square (Main): the pulses go with it.

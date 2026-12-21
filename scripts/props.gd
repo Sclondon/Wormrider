@@ -254,7 +254,9 @@ func _process(delta: float) -> void:
 		if walking:
 			at += Vector3(-sin(h.yaw), 0.0, -cos(h.yaw)) * WALK * delta
 		_stamp(h, delta)
-		at.y = lerpf(at.y, desert.height_at(at.x, at.z), 1.0 - exp(-1.5 * delta))
+		# it sags into sand a worm has churned (liquefied), and comes up again as the sand settles
+		var sag := desert.liquefied(at.x, at.z) * 3.0
+		at.y = lerpf(at.y, desert.height_at(at.x, at.z) - sag, 1.0 - exp(-1.5 * delta))
 		node.global_position = at
 		# the stem's furrow, where it stands in the sand
 		if desert.ground:

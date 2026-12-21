@@ -179,8 +179,6 @@ func breach() -> void:
 	# a breach from a dive comes up out of it
 	diving = false
 	brain.dive = false
-	var ground := desert.height_at(head.x, head.z)
-	desert.ground.spray.ring(Vector3(head.x, ground, head.z), 9.0, 60, desert.ground.spray_colour, 0.35)
 	breached.emit(head)
 
 
@@ -336,8 +334,6 @@ func _process(delta: float) -> void:
 		if _climb < 0.0 and head.y <= target:
 			airborne = false
 			head.y = target
-			var ground := desert.height_at(head.x, head.z)
-			desert.ground.spray.ring(Vector3(head.x, ground, head.z), 11.0, 90, desert.ground.spray_colour, 0.4)
 			landed.emit(head, -_climb)
 			_climb = 0.0
 	else:
@@ -465,17 +461,7 @@ func _sand(delta: float) -> void:
 		return
 	var head_sand := desert.height_at(head.x, head.z)
 	var buried := head_sand - head.y           # how far the head's middle is under the sand
-	_spray_clock -= delta
-	if not airborne and buried > -RADIUS * size * 0.6 and _spray_clock <= 0.0:
-		_spray_clock = 0.06
-		var f := forward()
-		var right := Vector3(-f.z, 0.0, f.x)
-		var lift := 3.0 + speed * 0.18
-		for side: float in [-1.0, 1.0]:
-			var at := head + right * side * RADIUS * size * 0.95 + f * size
-			at.y = desert.height_at(at.x, at.z) + 0.1
-			var throw := right * side * (2.5 + speed * 0.12) + Vector3.UP * lift + f * speed * 0.35
-			ground.spray.kick(at, throw, 9 if boost else 6, 0.6, ground.spray_colour, 0.3)
+	# (the spray, the wake and the churned sand: Wake)
 	# the furrow: pressed where the body leaves the sand behind, and along the bow when it is under
 	var tail := _along(GAP * size * (BONES - 1))
 	var tail_sand := desert.height_at(tail.x, tail.z)

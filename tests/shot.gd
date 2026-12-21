@@ -3,6 +3,8 @@ extends SceneTree
 ## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tests/shot.gd -- --out=<dir> [--wait=<s>] [--name=<name>] [--breach=<s>] [--at=<x>,<z>,<yaw>] [--wild] (a wild worm put down ahead, across the way, breaching)
 ## [--people] (a group 120 m ahead) [--swallow] (a harvester just ahead and a breach under it) [--seq=<n>] (also n frames, 0.1 s apart, before the end)
 ## [--dive=<s>] (dive at that time and stay under: worm sense) [--size=<s>] (the worm this size)
+## [--top=<m>] (the last picture from that high over the head, looking down at its wake)
+## [--storm=coming|inside] (a sand storm on its way, half way in, or all round)
 ## [--props] (a harvester put down 260 m ahead and a flyer 55 m ahead going our way, for a look at them)
 
 var _out := "user://shots"
@@ -19,6 +21,8 @@ var _people := false
 var _seq := 0
 var _dive := -1.0
 var _size := 0.0
+var _top := 0.0
+var _storm := ""
 
 
 func _initialize() -> void:
@@ -41,6 +45,10 @@ func _initialize() -> void:
 			_dive = float(arg.substr(7))
 		elif arg.begins_with("--size="):
 			_size = float(arg.substr(7))
+		elif arg.begins_with("--top="):
+			_top = float(arg.substr(6))
+		elif arg.begins_with("--storm="):
+			_storm = arg.substr(8)
 		elif arg == "--wild":
 			_wild = true
 		elif arg.begins_with("--at="):
@@ -103,6 +111,12 @@ func _run() -> void:
 		h.global_position = Vector3(at.x, main.desert.height_at(at.x, at.z), at.z)
 		p.breach_ready = 1.0
 		p.breach()
+	if _storm != "":
+		await process_frame
+		main.storms.begin(_storm == "inside")
+		if _storm == "coming":
+			# a few seconds in: the wall well up on the horizon
+			main.storms._next = Storms.COMING_FOR * 0.5
 	var began := Time.get_ticks_msec()
 	var shots := 0
 	var wild_breached := false
@@ -124,6 +138,13 @@ func _run() -> void:
 			main.worm.breach_ready = 1.0
 			main.worm.breach()
 			breached = true
+	if _top > 0.0:
+		# from above and behind the head, looking down at the path it left
+		var p: Worm = main.worm
+		main.camera.worm = null
+		var eye := p.head - p.forward() * _top * 0.9 + Vector3.UP * _top
+		main.camera.look_at_from_position(eye, p.head - p.forward() * _top * 0.6, Vector3.UP)
+		await process_frame
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
 	var path := _out.path_join(_name + ".png")
