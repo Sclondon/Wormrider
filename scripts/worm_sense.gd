@@ -22,7 +22,7 @@ const SEEN_WITHIN := 1100.0
 
 const FILTER := """
 shader_type canvas_item;
-uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap_anisotropic;
+uniform sampler2D screen : hint_screen_texture, filter_linear;
 uniform float amount = 0.0;
 uniform float clock = 0.0;
 uniform vec3 deep : source_color = vec3(0.012, 0.016, 0.035);

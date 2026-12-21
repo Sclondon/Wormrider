@@ -129,6 +129,11 @@ func _ready() -> void:
 	sense.player = worm
 	sense.camera = camera
 	add_child(sense)
+	# what is turned down on phones and in browsers, and the console frame log (`?perf=1`): PerfTuning
+	var tuning := PerfTuning.new()
+	tuning.name = "PerfTuning"
+	tuning.main = self
+	add_child(tuning)
 
 	gestures = Gestures.new()
 	gestures.name = "Gestures"

@@ -373,3 +373,41 @@ far dunes washed out pale. Still: the sand spray off the bow is hard to see from
 - **Test:** `sh tools/arena_net_test.sh <scareathon-v3/server> [out dir] [--game]` runs the route alone
   (`tools/dev_relay.mjs`, port 3117), two copies and one with no server. Without `--game` it uses a stand-in Main
   (`tests/net/stub_main.gd`), which tests the net layer alone.
+
+## Decision: the web and phone performance pass (2026-12-20, after the user's "The framerate is quite bad"; the how is Claude's pick)
+
+The user plays on an iPhone (the arcade in mobile Safari: WebGL 2 on WebKit, 3 pixels to the point). Measured in the
+real Chrome (`tools/web_perf.js`: headless, ANGLE D3D11 on the RTX 4080, frame cap off, the offline room of 8 AI
+worms, 30 s after the desert is built; `390x844 3` emulates an iPhone with its user agent):
+
+| | before (live 8fe2548) | after |
+| --- | --- | --- |
+| 390 x 844 at 3x (1170 x 2532 pixels) | 51-54 fps, 1 frame in 20 over 33 ms | 108 fps, p95 12.9 ms (3D drawn at 0.55) |
+| 1600 x 900 | 49-54 fps, 1 in 20 over 33 ms | 107 fps, p95 12.9 ms |
+| 1920 x 1080 | 53 fps | 110 fps, p95 12.5 ms |
+
+What it was (found by turning parts off in the browser, `?perf=1&off=...`, and natively with `tests/perf.gd`):
+- **Stutter: the sand's dents.** `ground.dent_cell` 0.15 made every furrow press and every square leaving the patch
+  round the head a loop over many thousand squares in GDScript; at the worm's 38-64 m/s that was a 25-35 ms frame
+  every few frames in the browser. Now 0.5 m squares (`PerfTuning.DENT_CELL`; the furrows are metres wide, the lost
+  detail was people's boot prints, a pixel from the camera). p95 27.6 -> 14.6 ms.
+- **The far plane at 4.3 km**: everything in the whole arena was drawn (fogged). Now the haze's end + 100 m.
+- **Script in wasm** (2-3 times slower than native): prey ~3 ms and people ~2 ms a frame, mostly each group asking
+  how far every worm's body was; now a worm whose head is further than its own length is skipped
+  (`_nearest_worm`). The AI worms are about half of what is left natively (`--off=worms`); laying their bones less
+  often did not show in the numbers (kept: every 2nd frame past 300 m, 3rd past 700 m, none past the haze).
+- **The 3D at the phone's full 3x density**: on the RTX the pixel count made no difference, on a phone's GPU it is
+  most of the cost. Now drawn at no more than 0.9 million pixels on phones and iPads (0.55 of an iPhone's screen,
+  stretched; the 2D is untouched) and 2.1 million in a desktop browser (1920 x 1080 whole), as Waddle Waltz and
+  October Valley do (`PerfTuning.fit_3d`).
+- **Shadows**: off, the browser drew 21 calls instead of 40 and half the triangles, with no change in frame rate
+  on the RTX. Kept on (turning them off is a visible change: ask the user first). On phones the sun's shadow map is
+  one map to 300 m instead of two splits to 420 m. Not done: softening the plate rims' saw-toothed shadow (the
+  game agent's finding).
+- `Sand.quality` was already 1 on the web and phones, and GameCommon's `auto_quality` steps it to 0 if frames stay
+  under 38 a second for 5 s: left as it is. Worm sense's screen read no longer asks for mipmaps.
+- All in `scripts/perf_tuning.gd` (one line in `main.gd` adds it), plus `_nearest_worm` in people.gd and prey.gd.
+  Nothing new on screen: `?perf=1` on the page's address prints a line to the console every 5 s.
+- **Not measured: a real phone.** The phone numbers are the desktop GPU drawing a phone's pixel count; an iPhone's
+  GPU and Safari's WebGL are slower. Owed: the frame rate on the user's iPhone (`?perf=1` shows in Safari's console
+  only through a Mac; otherwise by feel).

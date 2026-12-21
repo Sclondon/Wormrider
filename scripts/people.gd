@@ -479,15 +479,21 @@ func _worm_distance(worm: Worm, at: Vector3) -> float:
 
 ## The nearest point of any worm's body to `at`, beyond its skin.
 func _nearest_worm(at: Vector3) -> Dictionary:
-	var best := {distance = INF, at = Vector3.ZERO}
+	var best_d := INF
+	var best_at := Vector3.ZERO
 	# every worm, the player's, wild ones and other players' (all in the group "worms")
+	# (2026-12-20 performance pass: a worm whose head is further off than its whole length cannot be nearer than
+	# the best so far, so its body is not walked)
 	for worm: Worm in get_tree().get_nodes_in_group(&"worms"):
 		if not is_instance_valid(worm) or not worm.visible or worm.get(&"eaten"):
 			continue
 		var skin := Worm.RADIUS * worm.size
+		if Vector2(worm.head.x - at.x, worm.head.z - at.z).length() - Worm.GAP * worm.size * Worm.BONES - skin > best_d:
+			continue
 		var points := worm.centres
 		for j in range(0, points.size(), 3):
 			var d := Vector2(points[j].x - at.x, points[j].z - at.z).length() - skin
-			if d < best.distance:
-				best = {distance = d, at = points[j]}
-	return best
+			if d < best_d:
+				best_d = d
+				best_at = points[j]
+	return {distance = best_d, at = best_at}

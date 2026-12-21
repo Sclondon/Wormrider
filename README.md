@@ -66,6 +66,7 @@ cp art/worm_skin.png models/worm_worm_skin.png                                  
 "$G" --headless --path . --audio-driver Dummy --fixed-fps 60 -s res://tests/smoke.gd </dev/null
 "$G" --headless --path . --audio-driver Dummy -s res://tools/winding_check.gd </dev/null      # every .glb in models/ wound right
 "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tests/shot.gd -- --out=<dir> [--wait=6] [--breach=3] [--name=x] [--at=x,z,yaw] [--wild] [--props]
+node tools/web_perf.js build <out.txt> 390x844 3 30 perf=1                              # frame rate of the web build in the real Chrome (an iPhone; 1600x900 1 a desktop)
 "$G" --path .                                                                    # play
 ```
 
