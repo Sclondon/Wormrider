@@ -379,7 +379,10 @@ far dunes washed out pale. Still: the sand spray off the bow is hard to see from
   (and `Main.is_playable`) once the world has edges.
 - **Checked (2026-12-20):** the two-copy test passes with the real Main (`--game`): both see each other move, one swallow
   played once on both screens, growth seen on both, the swallowed one fades and comes back small, the AI worms
-  handed over when the host leaves, and the offline room. Not yet: a web build, a phone, the live server.
+  handed over when the host leaves, and the offline room; rerun on the bounded 4 km world and again on the looping
+  4160 m square (AI worms drawn at their nearest copies, the swallowed worm back on open sand in the play area, a
+  person and a skimmer gone on both screens). Not yet: a worm crossing the square's edge in a two-copy run, a web
+  build, a phone, the live server.
 - **The repeating world:** positions on the wire are the world's metres wrapped into the square; remote worms are
   drawn at the copy nearest your worm. Only `_to_wire`, `_from_wire`, `_apart` and `_keep_near` know of it
   (`period` 0: a world that doesn't repeat).

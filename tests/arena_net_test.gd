@@ -15,6 +15,8 @@ var worst_step := 0.0
 var darkest := 0.0
 var input_off_seen := false
 var bite_id := 0
+var comeback := Vector3.INF
+var was_dark := false
 
 
 func _initialize() -> void:
@@ -68,7 +70,14 @@ func _process(delta: float) -> bool:
 				_check("A played its three harvesters (%d) and its bite of B (%d); %d swallows by A in all" % [crops, bites, mine.size()], crops == 3 and bites == 1)
 				_check("A grew to %.3f, the server's %.3f (at least sqrt 18 = 4.243)" % [main.worm.size, arena.sizes[me]], absf(main.worm.size - arena.sizes[me]) < 0.01 and arena.sizes[me] >= sqrt(18.0) - 0.002)
 				_small_things("A", arena)
-				if main.has_method(&"is_playable"):
+				if arena.period > 0.0:
+					# a looping world: every AI worm drawn at its copy nearest A's worm (within half a square each way)
+					var off := 0.0
+					for id in arena.bots:
+						var d: Vector3 = arena.worms[id].head - main.worm.head
+						off = maxf(off, maxf(absf(d.x), absf(d.z)))
+					_check("A's AI worms drawn at their nearest copies (furthest %.0f m off along an axis; half the square is %.0f)" % [off, arena.period * 0.5], off <= arena.period * 0.5 + 60.0)
+				elif main.has_method(&"is_playable"):
 					var far := 0.0
 					for id in arena.bots:
 						var h: Vector3 = arena.worms[id].head
@@ -90,6 +99,10 @@ func _process(delta: float) -> bool:
 					worst_step = maxf(worst_step, d.length() / maxf(delta, 0.001))      # as a speed: frames are slow with three games running
 				last_p = a.head
 			darkest = maxf(darkest, arena._fade.color.a)
+			if arena._fade.color.a > 0.95:
+				was_dark = true
+			elif was_dark and comeback == Vector3.INF and arena.alive.get(arena.me, false):
+				comeback = main.worm.head          # where it came up, as the screen clears
 			if not main.input_enabled:
 				input_off_seen = true
 			if t > 10.0 and _once("end"):
@@ -103,9 +116,10 @@ func _process(delta: float) -> bool:
 				_check("B saw its own worm swallowed by A", mine.size() == 1 and mine[0][0] == 1)
 				_check("B's screen went dark (%.2f) and input stopped meanwhile" % darkest, darkest > 0.95 and input_off_seen)
 				_small_things("B", arena)
-				if main.has_method(&"is_playable"):
-					var at: Vector3 = main.worm.head
-					_check("B came back inside the play area (%.0f m from the middle a moment later; the area is 1700)" % Vector2(at.x, at.z).length(), Vector2(at.x, at.z).length() < 1800.0)
+				if main.get(&"play_area") is Rect2:
+					var spot := Vector2(comeback.x, comeback.z)
+					var ok: bool = comeback != Vector3.INF and main.play_area.has_point(spot) and (not main.has_method(&"is_playable") or main.is_playable(spot))
+					_check("B came back inside the play area, on open sand (%.0f, %.0f)" % [spot.x, spot.y], ok)
 				_check("B came back small (%.2f), input back, screen clear" % main.worm.size, arena.alive.get(arena.me, false) and is_equal_approx(main.worm.size, NetArena.START_SIZE) and main.input_enabled and arena._fade.color.a < 0.01)
 			if t > 20.0 and _once("host"):
 				_check("B runs the AI worms once A has gone (%d)" % arena.bots.size(), arena.bots.size() == NetArena.FILL_TO - 1 and arena.puppets.is_empty())
