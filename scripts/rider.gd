@@ -1,4 +1,5 @@
 class_name Rider
+## RETIRED (2026-12-20, the user: "Rather than having a rider you should just be the worm itself"). Kept, unused.
 extends Node3D
 ## The rider: GameCommon's boy (character-controller's model and looks) standing on the worm's back, playing the
 ## riding clip keyed in Blender (models/rider.glb, tools/build_rider.py), with two ropes from his fists to the plates

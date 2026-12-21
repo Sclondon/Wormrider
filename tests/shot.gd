@@ -1,7 +1,7 @@
 extends SceneTree
 ## One picture of the game after a few seconds of the autopilot riding (needs a window: not headless).
 ## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tests/shot.gd -- --out=<dir> [--wait=<s>] [--name=<name>] [--breach=<s>] [--at=<x>,<z>,<yaw>] [--wild] (a wild worm put down ahead, across the way, breaching)
-## [--swallow] (a harvester just ahead and a breach under it) [--seq=<n>] (also n frames, 0.1 s apart, before the end)
+## [--people] (a group 120 m ahead) [--swallow] (a harvester just ahead and a breach under it) [--seq=<n>] (also n frames, 0.1 s apart, before the end)
 ## [--props] (a harvester put down 260 m ahead and a flyer 55 m ahead going our way, for a look at them)
 
 var _out := "user://shots"
@@ -14,6 +14,7 @@ var _props := false
 
 
 var _swallow := false
+var _people := false
 var _seq := 0
 
 
@@ -27,6 +28,8 @@ func _initialize() -> void:
 			_name = arg.substr(7)
 		elif arg == "--props":
 			_props = true
+		elif arg == "--people":
+			_people = true
 		elif arg == "--swallow":
 			_swallow = true
 		elif arg.begins_with("--seq="):
@@ -67,6 +70,19 @@ func _run() -> void:
 		var fl: Dictionary = main.props._flyers[2]
 		fl.at = p.head + f * 70.0 - side * 10.0 + Vector3.UP * 22.0
 		fl.yaw = p.heading
+	if _people:
+		# a group of people 120 m ahead and a little to the side, for their size against the worm
+		await process_frame
+		var p: Worm = main.worm
+		var f := p.forward()
+		var people: Node = main.find_children("*", "People", true, false)[0]
+		var group: Dictionary = people._groups[0]
+		var centre := p.head + f * 120.0 + Vector3(-f.z, 0.0, f.x) * 30.0
+		group.centre = centre
+		for i in group.members.size():
+			var at: Vector3 = centre + group.slots[i]
+			at.y = main.desert.height_at(at.x, at.z)
+			group.members[i].place(at, 0.0)
 	if _swallow:
 		# a harvester 45 m ahead and a breach under it at once: the swallow
 		await process_frame

@@ -17,8 +17,8 @@ signal breached(at: Vector3)
 signal landed(at: Vector3, speed: float)
 
 const MODEL := "res://models/worm.glb"
-const GAP := 1.25
-const BONES := 49
+const GAP := 0.625
+const BONES := 97
 const RADIUS := 3.0
 ## How far back along the path the rider stands (the seventh bone; at size 1).
 const RIDER_BACK := 7.5
@@ -51,8 +51,7 @@ var airborne := false
 ## 0..1: how far the next breach has come back.
 var breach_ready := 1.0
 var gape := 0.0
-## Above 0 while it swallows something big: the mouth is held wide open and its three plates swell (1: half as big
-## again). Props sets it.
+## Above 0 while it swallows something: the mouth is held wide open. Props sets it.
 var maw := 0.0
 
 var _climb := 0.0
@@ -78,7 +77,6 @@ var _player: AnimationPlayer
 var _bind: Array[Transform3D] = []
 var _bones: Array[int] = []
 var _spray_clock := 0.0
-var _lips_swelled := false
 
 
 func _ready() -> void:
@@ -134,6 +132,12 @@ func breach() -> void:
 	var ground := desert.height_at(head.x, head.z)
 	desert.ground.spray.ring(Vector3(head.x, ground, head.z), 9.0, 60, desert.ground.spray_colour, 0.35)
 	breached.emit(head)
+
+
+## Straight down to its diving depth (a wild worm put down where it could be seen).
+func submerge() -> void:
+	diving = true
+	_depth = DIVE_DEPTH * size
 
 
 ## Moves everything it remembers by `by` (Main does, when the head wraps round the repeating square).
@@ -304,12 +308,6 @@ func _pose() -> void:
 	if _player:
 		# the clip opens over its first half and shuts over its second; hold it at how open it is
 		_player.seek(maxf(gape, minf(maw * 3.0, 1.0)) * 0.5 * _player.current_animation_length, true)
-	if maw > 0.0 or _lips_swelled:
-		_lips_swelled = maw > 0.0
-		for k in 3:
-			var lip := _skeleton.find_bone("lip_%d" % k)
-			if lip >= 0:
-				_skeleton.set_bone_pose_scale(lip, Vector3.ONE * (1.0 + 0.5 * maw))
 
 
 func _sand(delta: float) -> void:

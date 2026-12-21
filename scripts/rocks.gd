@@ -11,6 +11,8 @@ extends Node3D
 ## blade's length); `push` keeps worms out of them, so a worm threads an arch between its feet.
 
 const MODEL := "res://models/rocks.glb"
+## Every rock is drawn this many times its model (for the 240 m worm, so it can still thread the arches).
+const SCALE := 2.0
 ## kind: [how many, smallest and largest size, how far round it must be clear of other rocks (at size 1),
 ##        its posts at size 1 as Vector3(x, z in the model, radius), how tall at size 1]
 ## (The model's +Y up is Godot's; its Blender -Y is Godot's +Z: the posts are in Godot's terms.)
@@ -46,7 +48,7 @@ func lay(desert: Desert) -> void:
 			var at := Vector2(rng.randf_range(-Desert.HALF, Desert.HALF), rng.randf_range(-Desert.HALF, Desert.HALF))
 			if desert.share(Desert.Biome.RED_ROCK, at.x, at.y) < 0.7:
 				continue
-			var size := rng.randf_range(spec[1].x, spec[1].y)
+			var size := rng.randf_range(spec[1].x, spec[1].y) * SCALE
 			var clear: float = spec[2] * size
 			if _crowded(at, clear):
 				continue
@@ -75,7 +77,7 @@ func _crowded(at: Vector2, clear: float) -> bool:
 		d.x = wrapf(d.x, -Desert.HALF, Desert.HALF)
 		d.y = wrapf(d.y, -Desert.HALF, Desert.HALF)
 		# room between them for the big worm to weave through
-		if d.length() < clear + spot.z + 20.0:
+		if d.length() < clear + spot.z + 20.0 * SCALE:
 			return true
 	return false
 

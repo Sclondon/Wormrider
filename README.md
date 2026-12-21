@@ -1,22 +1,24 @@
 # Wormrider (placeholder name)
 
-Ride a giant sand worm across a desert of four kinds of country (dune sea, short dunes, salt flats, red rock), with
-wild worms roaming it. Steer it, speed it up, take it under the sand and burst up out of it.
+Be a giant sand worm (about 240 m long) crossing a desert of four kinds of country (dune sea, short dunes, salt flats,
+red rock), with wild worms, walking harvesters and people in suits. Steer it, speed it up, take it under the sand,
+burst up out of it and swallow harvesters whole. No rider any more (retired).
 First playable only: no score, menus or story yet. Godot 4.8, GL Compatibility, Jolt, phone first (portrait), local
 repo Sclondon/Wormrider. Started 2026-12-20.
 
 ## Controls
 
-Every control is on screen; keys and a pad are extra.
+Gestures, nothing drawn on screen (the user's call); keys and a pad are extra. The mouse works as a finger.
 
-| | Screen | Keys | Pad |
+| | Touch / mouse | Keys | Pad |
 | --- | --- | --- | --- |
-| Steer | the two arrow buttons, bottom left | A / D, Left / Right | left stick |
-| Boost (hold) | the big double chevron, bottom right | W, Up, Shift | right trigger |
-| Dive under / back up (toggle) | the wave with an arrow under it | S, Down | B |
-| Breach (comes back after 3 s; its rim refills) | the arc above the boost | Space | A |
+| Steer | a finger down anywhere, slid left or right (further turns harder) | A / D, Left / Right | left stick |
+| Boost (hold) | a second finger down (right mouse button) | W, Up, Shift | right trigger |
+| Dive under / back up | a quick flick down | S, Down | B |
+| Breach (again after 3 s) | a quick flick up (also from a dive) | Space | A |
 
-Several fingers at once work; a finger slid from one button to another moves the press with it.
+A slow drag only steers; only a quick short flick dives or breaches. Breach or dive with the head near a harvester to
+swallow it.
 
 ## What is in it
 
@@ -38,10 +40,11 @@ Several fingers at once work; a finger slid from one button to another moves the
   the sand's height under it, at a riding depth (back out) or a diving depth (back just under), eased between; `breach()` throws it up in an arc. The 60 m body is laid along the path the head
   took, one bone every 2.5 m; spray off the bow, a furrow behind the tail, a ring of sand on leaving and landing; the
   three plates of its head fold back to open the mouth in the air.
-- `scripts/rider.gd` (`Rider`): GameCommon's boy (1.3 times his size), turned out with `CharacterLook` and `Toon`,
-  playing the Blender-keyed `ride` clip; two ropes stretched each frame from his fists to the worm's back.
-- `scripts/chase_camera.gd` (`ChaseCamera`), `scripts/hud.gd` (`Hud`), `scripts/pad_button.gd` (`PadButton`: the
-  drawn round buttons).
+- `scripts/gestures.gd` (`Gestures`): the touch and mouse gestures. `scripts/chase_camera.gd` (`ChaseCamera`):
+  behind and above the head, in the worm's own radii.
+- `scripts/people.gd` (`People`, the art agent's): small groups of suited people that wander, jog and run from worms.
+- Retired, kept unused: `scripts/rider.gd` (`Rider`), `models/rider.glb`, `tools/build_rider.py` (the rider);
+  `scripts/hud.gd` (`Hud`) and `scripts/pad_button.gd` (`PadButton`) (the on-screen buttons).
 - `models/worm.glb` (and the wild skins `models/worm_skin_dusk.png`, `worm_skin_pale.png`) from `tools/build_worm.py`;
   `models/rocks.glb` from `tools/build_rocks.py`; `models/rider.glb` from `tools/build_rider.py` (both save their
   editable `.blend` in `art/`).
@@ -79,6 +82,7 @@ cp art/worm_skin.png models/worm_worm_skin.png                                  
 Secret, early-access cart (no scores): type **WORM** into WaysideOS on scareathon.rip / waysidestation.com. Build
 served from GitHub Pages: https://sclondon.github.io/Wormrider/build/index.html (repo Sclondon/Wormrider, public).
 Cart added in site PR #291 (merged 2026-12-20), `?v=185271c`; second round (biomes, wild worms, new head,
-harvesters and flyers) in PR #292, `?v=85b1486`; the three-plate head, bigger worms, new rocks and the swallow in PR #293; the desert people in PR #294. Export: `"$G" --headless --path . --export-release "Web"
+harvesters and flyers) in PR #292, `?v=85b1486`; the three-plate head, bigger worms, new rocks and the swallow in PR #293; the desert people in PR #294; gestures,
+no rider, the worm at 240 m, harvesters swallowed whole and no pop-in in PR #295. Export: `"$G" --headless --path . --export-release "Web"
 build/index.html`; film: `tests/attract.gd` under Movie Maker at 480x810 (temporary `override.cfg`, deleted after),
 three 16 s columns side by side.

@@ -73,11 +73,10 @@ func _run() -> void:
 			cam_landing = minf(cam_landing, minf(c.x, c.y))
 		if i % 600 == 0:
 			print("t=%ds head=%s speed=%.1f air=%s dive=%s" % [i / 60, worm.head.snapped(Vector3.ONE * 0.1), worm.speed, worm.airborne, worm.diving])
-	var rider_ok: bool = main.rider.global_position.distance_to(worm.rider_frame().origin) < 0.01
-	print("travelled=%.0f m breaches=%d highest=%.1f m over the sand rider_on=%s" % [travelled, breaches, highest, rider_ok])
+	print("travelled=%.0f m breaches=%d highest=%.1f m over the sand" % [travelled, breaches, highest])
 	print("BODY worst gap to riding height = %.2f m (%s)" % [worst_gap, worst_at])
 	print("CAMERA min over sand = %.2f m, min outside the worm's skin = %.2f m, min in the 3 s after a landing = %.2f m" % [cam_sand, cam_body, cam_landing])
 	print("WILD closest skin to skin with the player = %.1f m" % wild_nearest)
-	var ok: bool = travelled > 300.0 and breaches >= 2 and highest > 4.0 and rider_ok and absf(worst_gap) < 0.6 and cam_sand > 1.0 and cam_body > 1.0
+	var ok: bool = travelled > 300.0 and breaches >= 2 and highest > 4.0 and absf(worst_gap) < 0.6 and cam_sand > 1.0 and cam_body > 1.0
 	print("PASSED" if ok else "FAILED")
 	quit(0 if ok else 1)

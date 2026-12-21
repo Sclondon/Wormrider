@@ -1,7 +1,7 @@
 class_name ChaseCamera
 extends Camera3D
-## Follows the rider from behind and above, looking past him along the way the worm goes; pulls back a little at
-## speed. It keeps out of the sand and out of the worm's body: the place it eases towards is first pushed clear of
+## Follows the worm's head from behind and above, far enough back to show a good length of its back and the mouth
+## when it opens, looking ahead along the way it goes; swings out a little in turns, pulls back a little at speed. It keeps out of the sand and out of the worm's body: the place it eases towards is first pushed clear of
 ## both by a wide margin, and wherever the easing still lags (a breach coming down, a dune rising behind) it is pushed
 ## clear by a narrower one, so it never goes in. Upright on a phone it frames taller (a wider angle top to bottom).
 
@@ -13,7 +13,7 @@ const BODY_MIN := 1.4
 
 var worm: Worm
 var desert: Desert
-var target: Node3D
+var _swing := 0.0
 
 var _yaw := 0.0
 var _shake := 0.0
@@ -35,10 +35,11 @@ func snap() -> void:
 
 
 func _process(delta: float) -> void:
-	if worm == null or target == null:
+	if worm == null:
 		return
-	# the view turns after the worm, a little behind it, so a turn is seen
-	_yaw = lerp_angle(_yaw, worm.heading, 1.0 - exp(-2.2 * delta))
+	# the view turns after the worm, a little behind it, and swings out of the turn, so a turn is seen
+	_swing = lerpf(_swing, worm.steer * 0.3, 1.0 - exp(-1.5 * delta))
+	_yaw = lerp_angle(_yaw, worm.heading + _swing, 1.0 - exp(-2.2 * delta))
 	var wanted := clear(_wanted(), SAND_AIM, BODY_AIM)
 	global_position = clear(global_position.lerp(wanted, 1.0 - exp(-5.0 * delta)), SAND_MIN, BODY_MIN)
 	_aim()
@@ -79,13 +80,14 @@ func clearance() -> Vector2:
 func _wanted() -> Vector3:
 	var back := Vector3(sin(_yaw), 0.0, cos(_yaw))
 	var upright := get_viewport().get_visible_rect().size.aspect() < 1.0
-	# back and up more on a big worm: enough of its back and head in view, the rider still a clear figure
-	var distance := (10.5 if upright else 9.5) * (0.55 + 0.45 * worm.size) + (worm.speed - worm.cruise()) * 0.1
-	return target.global_position + back * distance + Vector3.UP * 4.2 * (0.5 + 0.5 * worm.size)
+	# in the worm's own radii: a good length of its back below, its head and the way ahead in view
+	var r := Worm.RADIUS * worm.size
+	var distance := (6.0 if upright else 5.0) * r + (worm.speed - worm.cruise()) * 0.3
+	return worm.head + back * distance + Vector3.UP * 3.2 * r
 
 
 func _aim() -> void:
 	var ahead := Vector3(-sin(_yaw), 0.0, -cos(_yaw))
-	var at := target.global_position + ahead * 12.0 + Vector3.UP * 0.8
+	var at := worm.head + ahead * Worm.RADIUS * worm.size * 3.0
 	if at.distance_to(global_position) > 0.1:
 		look_at(at, Vector3.UP)

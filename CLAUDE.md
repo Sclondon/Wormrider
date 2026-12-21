@@ -15,7 +15,14 @@ Later the same day, after playing it:
 - After the spade head: "I like the tri fold mouth more" (a three-part mouth back, our own way, joined properly).
 - "The harvesters are way too big, and the worms too small"; "The rock formations need to more otherworldly";
   "We need to be able to swallow the harvesters, and there should be people in suits running about the desert and
-  stuff" (people: the art agent's `scripts/people.gd`, a line to come in `main.gd` where marked).
+  stuff" (people: the art agent's `scripts/people.gd`, in `main.gd`).
+- "The controls should be like swiping and moving your finger, with no ui": **the user's own call for this game,
+  over the "every control on screen" default.** Gestures, nothing drawn (below).
+- "the harvesters are supposed to small enough to swallow, and the rider is still way too big relative to the worm,
+  or the worm is too small"; then "Rather than having a rider you should just be the worm itself" (the rider is
+  retired: `scripts/rider.gd`, `models/rider.glb`, `tools/build_rider.py`, kept unused).
+- "Also whats with things spawning in the distance?" (fixed: below); the world pass, sand storms, a wake and
+  liquefaction, and "worm sense" underground are the next round (not built yet).
 - The coordinator, after a turntable of the old worm: the petals floated off the body when open, and a three-petal
   mouth with rings of teeth read as a copy of a famous film's worm. Redesign the head; less plain body.
 - Spice harvesters and ornithopters (concepts, then models, then redesigned as weird far-future sci-fi): made by the
@@ -31,14 +38,31 @@ planet (a new spherical ground replacing most of SandGround). Nothing built.
 - The cart (coordinator's defaults, 2026-12-20, after the user's "Put it on the arcade so I can test"): secret,
   code WORM, early access, no scores, phone, 9:16; tagline "Ride a sand worm."
 - Godot 4.8 (what is installed), GL Compatibility, Jolt, **phone first** (portrait 390x844, then landscape and desktop),
-  every control on screen with keys and a pad as extras.
+  gestures with nothing on screen (the user's call, above), keys and a pad as extras.
 - First playable scope: ride, steer, boost, dive, breach. No score, menus, story or sounds.
-- **Sizes (2026-12-20, coordinator's defaults after the user's "worms too small")**: the player's worm is drawn at
-  `size` 2 (about 120 m long, 6 m in radius; the node is scaled, the rig and `gape` untouched); everything measured
-  off it scales (path step, rider's spot, spray, rock and leg pushes). Speeds scale with the square root of size
-  (cruise about 27 m/s, boost 45), the breach climb too. The rider stays his size; the chase camera sits further
-  back and up on a big worm. Wild worms are 1.24-1.56. The harvester is drawn at half its model (`Props.SCALE`,
-  halo about 76 m, about 52 m tall), its walk 1 m/s. The dunes were not rescaled (they still read).
+- **Sizes (2026-12-20, coordinator's defaults after the user's "worms too small", twice)**: the player's worm is
+  drawn at `size` 4 (about 240 m long, 12 m in radius; the node is scaled, the rig and `gape` untouched); everything
+  measured off it scales (path step, spray, rock and leg pushes, camera). Speeds scale with the square root of size
+  (cruise 38 m/s, boost 64), the breach climb too. Wild worms are 2.48-3.12. People stay their size (tiny).
+  Rocks are drawn at twice their model (`Rocks.SCALE`). The harvester is drawn at 0.12 of its model (`Props.SCALE`):
+  the open mouth's throat measures about 20.6 m across and the ring of plate tips about 41 m, so the 18.2 m halo goes
+  down the throat whole, with no shrinking. The dunes were not rescaled: next to the worm they read as low swells
+  (left for the world pass).
+- **Gestures (2026-12-20; details Claude's picks)**: steer by sliding a finger left or right from where it touched
+  down (dead zone 1.2% of the short side, full turn at a quarter of it, eased, straight again on lift); a quick flick
+  up breaches (from a dive too), a quick flick down dives or comes back up; a second finger boosts (picked over "hold
+  still, then drag", which a steering finger would trigger by accident). A flick is over within 0.3 s, at least 7%
+  of the short side, mostly vertical: a slow drag only ever steers. The mouse is a finger (the project turns mouse
+  presses into touches); its right button boosts. No first-ride hint: the user asked for no UI. Checked by
+  `tests/gesture_test.gd` (fake touches in a window).
+- **Camera (2026-12-20, Claude's pick after the rider went)**: behind the head by 6 of the worm's radii (5 in
+  landscape) and 3.2 up, looking 3 radii ahead of the head; it swings out a little in turns (0.3 of the steer, eased)
+  and keeps the old clearance rules.
+- **No pop-in (2026-12-20)**: depth fog whole at `Desert.FOG_END` (1050 m), the camera's far plane just past it.
+  Rocks are laid in the world (always there). Harvesters and the wandering flyers are put down just past the haze
+  and walk or fly in out of it; taken away past it. Wild worms are put down under the sand (`Worm.submerge`) and
+  surface when their dive ends. People are put down at 0.6-0.95 of the haze distance, where a 2.4 m figure is a
+  pixel or two.
 - The worm's design (the model, at size 1): 60 m long, 3 m in radius, armour plates 1.8 m long overlapping backwards, two low ridges along
   the back with the rider standing in the channel between, a darker saddle band every sixth plate carrying a strip of
   worn engraved marks, weathered ochre. Speeds: 19 m/s cruising, 32 boosting; turns 0.75 rad/s.
@@ -52,10 +76,10 @@ planet (a new spherical ground replacing most of SandGround). Nothing built.
   shut and open; the skin across the fold stretches by at most 0.87 m wide open (0.00 shut). Retired, kept: the first
   head (three petals, in the history) and the second, the spade snout with a jaw (`art/build_worm_spade.py`,
   `art/worm_spade.blend`, `art/worm_spade.glb`, `art/worm_skin_spade.png`).
-- The rider stands surfer-style on the worm's back holding two ropes (standing is our pick; the ropes are what he
+- (Retired) The rider stood surfer-style on the worm's back holding two ropes (standing is our pick; the ropes are what he
   holds on by). He is GameCommon's boy at 1.3 times his size, in a fixed placeholder turn-out (bowl cut, mannequin face,
   shirt, dark trousers and braces).
-- Diving keeps the rider on: the worm's back runs just under the sand and he skims on it to the ankles.
+- Diving: the worm's back runs just under the sand.
 - Breach: up at 17 m/s (22 from a dive), gravity 16, 3 s to come back; the jaw opens in the air.
 - **Biomes**: four in a 2 x 2 checker over the repeating 768 m square (each about 384 m, some 20 s of riding), borders
   bent by repeating noise, blended over about 140 m. The start is in the dune sea. Short sandy: low linked crescents
@@ -78,7 +102,7 @@ planet (a new spherical ground replacing most of SandGround). Nothing built.
   sky, exposure 0.9, the sun lower (24 degrees) so dunes have a shaded side, the breeze at 0.22 (SandWind thickens the
   fog with the wind).
 - The dunes: one 768 m square of mixed dunes repeating for ever; the world is moved back a square when the head leaves it.
-- Button symbols and look: dark discs with a sand-gold rim, drawn in code (no font glyphs, no words).
+- (Retired) Button symbols: dark discs with a sand-gold rim, drawn in code.
 
 ### Red rock, second set (2026-12-20, after "The rock formations need to more otherworldly"; shapes Claude's pick)
 
@@ -93,10 +117,10 @@ rings. Retired, kept: `art/build_rocks_v1.py`, `art/rocks_v1.blend`, `art/rocks_
 ### Swallowing a harvester (2026-12-20, how is Claude's pick)
 
 A set piece, as games do eat-the-big-thing moves: the player's worm breaching or diving with its head within 30 m
-of a harvester's middle takes it. 2.6 s: the mouth held wide and its three plates swelling to half as big again
-(`Worm.maw`, bone scale on `lip_*`); the harvester tips 40 degrees towards the mouth, shrinks to a quarter and is
-dragged to the head and down under the sand (moved in code, no keyed `collapse` yet: ask the art agent if it
-should buckle); a ring of sand at the start and as it goes under, spray all the way, a camera shake. Its circling
+of a harvester's middle takes it. 2.6 s: the mouth held wide (`Worm.maw`); the harvester, whole and its own size, is
+drawn feet first to the open mouth while it turns to line up with the throat, then goes down the throat inside the
+body (moved in code, no keyed `collapse`); a ring of sand at the start and as it goes under, spray, a camera shake.
+(The first version swelled the plates and shrank the harvester; dropped once it fitted.) Its circling
 flyers wander off. It comes back far off 25 s later. No score, no words; wild worms don't swallow.
 
 ### Harvester and flyer (2026-12-20, second designs)
@@ -119,7 +143,7 @@ with its prompt. The designs are Claude's picks.
 
 ### The worm is one skinned mesh on unparented spine bones, laid along the head's path (Claude's pick)
 
-- **What:** `tools/build_worm.py` makes one mesh weighted to 49 spine bones 1.25 m apart (in the model; 2.5 m at size 2) that have no parent bone, plus
+- **What:** `tools/build_worm.py` makes one mesh weighted to 97 spine bones 0.625 m apart (in the model; 2.5 m at size 4) that have no parent bone, plus
   three plate bones (`lip_0`..`lip_2`) under the head bone. Each frame `Worm._pose` sets every spine bone straight in the skeleton's space
   from the frame at that distance back along the path (pose = S^-1 * W_i * F_i^-1 * Rest_i). The mouth is the Blender
   action `gape`, held at a point of its length (`AnimationPlayer.seek`); its spine tracks (if any) are dropped at load.
@@ -204,6 +228,11 @@ far dunes washed out pale. Still: the sand spray off the bow is hard to see from
 
 ## Tests owed (the user's rule: no test batteries while the game is still being shaped)
 
+- The size-4 round (gestures, no rider, swallow whole, no pop-in): smoke passes: body worst -0.13 m to its riding
+  height, closest wild worm 11.4 m skin to skin, camera 19 m over the sand and 2.7 m outside the skin. The gesture
+  test passes (both steers, boost, dive on and off, breach from a dive, slow drags fire nothing). Seen: phone-size
+  riding pictures (people as specks 120 m off), a side view mid-swallow with the halo at the mouth. Owed: gestures
+  on a real phone; the swallow from a dive; frame rate with 97 bones on four worms on a phone.
 - The bigger round (sizes, rocks, swallow): smoke passes (after the fixes: 49 spine bones 2.5 m apart in the world
   instead of 25 at 5 m, body worst -0.16 m to its riding height (-0.42 before); wild worms kept 6 m off the skin at
   the last and turned away within 120 m, closest 4.9 m skin to skin (-0.3 before); camera 4.3 m over the sand, 2.6 m
@@ -215,7 +244,6 @@ far dunes washed out pale. Still: the sand spray off the bow is hard to see from
   console errors), and on a real phone.
 - Frame rate on a phone-size window over a minute of riding (one picture run reported 37 fps early on desktop, later 60+:
   measure properly).
-- Touch: fake touches on each button in a real window (several fingers, sliding between buttons).
 - Layout at 720x1170 (the arcade iframe on a phone), 844x390 and 1280x720.
 - The rider's pose for clipping with the worm's back over a whole sway loop, from all sides, and ropes meeting the
   fists.

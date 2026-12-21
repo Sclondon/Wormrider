@@ -15,6 +15,8 @@ const SIDE := HALF * 2.0
 const SAND := Color(0.76, 0.57, 0.38)
 ## The haze far off: a dusty tan a little darker than the sand in sun, so far dunes stay shapes against it
 ## (the user, 2026-12-20: "The distnant dunes are way too bright you can see anything").
+## Where the haze is whole: nothing past it is seen. Things are put down beyond it.
+const FOG_END := 1050.0
 const HAZE := Color(0.72, 0.62, 0.52)
 ## What the web's renderer keeps of the sun (GameCommon sand README, "The web's sun").
 const WEB_SUN := 0.3
@@ -241,6 +243,12 @@ func _air() -> void:
 	environment.fog_enabled = true
 	environment.fog_light_color = HAZE
 	environment.fog_density = 0.0009
+	# depth fog: whole by FOG_END, so nothing is seen appear or end (the far plane, the edge of the drawn ground,
+	# things put down past it)
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_depth_begin = 120.0
+	environment.fog_depth_end = FOG_END
+	environment.fog_depth_curve = 0.6
 	environment.fog_sky_affect = 0.0
 	var world := WorldEnvironment.new()
 	world.environment = environment

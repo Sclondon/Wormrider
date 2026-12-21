@@ -23,10 +23,10 @@ const RUN := 4.2
 const JOG := 2.6
 const FLEE := 5.0
 ## Where a group is put down: this far from the player's head, ahead or to the side; taken away past GONE.
-const NEAR := Vector2(90.0, 200.0)
-const GONE := 320.0
+const NEAR := Vector2(Desert.FOG_END * 0.6, Desert.FOG_END * 0.95)
+const GONE := Desert.FOG_END + 100.0
 ## A worm's body nearer than this (beyond its skin) sends a group running.
-const FRIGHT := 70.0
+const FRIGHT := 140.0
 ## Footprints only this near the player's head (the dented patch is round the rider).
 const PRINTS_WITHIN := 70.0
 

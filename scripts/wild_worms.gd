@@ -14,12 +14,12 @@ extends Node3D
 
 const COUNT := 3
 ## How near another worm's body a wild one turns away, metres.
-const KEEP := 120.0
+const KEEP := 240.0
 ## How much room their head is kept from another worm's skin at the last, metres.
-const ROOM := 6.0
+const ROOM := 12.0
 const SKINS := ["res://models/worm_skin_dusk.png", "res://models/worm_skin_pale.png", ""]
-## Their sizes: 0.62-0.78 of the player's worm (which is 2).
-const SIZES := [1.24, 1.56, 1.4]
+## Their sizes: 0.62-0.78 of the player's worm (which is 4).
+const SIZES := [2.48, 3.12, 2.8]
 
 var desert: Desert
 var player: Worm
@@ -59,9 +59,12 @@ func _dress(worm: Worm, skin: String) -> void:
 # Down somewhere off ahead and to one side of the player, heading across its way.
 func _place(worm: Worm, k: int) -> void:
 	var ahead := player.heading + (1.0 if k % 2 == 0 else -1.0) * _rng.randf_range(0.5, 1.4)
-	var far := _rng.randf_range(260.0, 400.0)
+	var far := _rng.randf_range(520.0, 800.0)
 	var at := Vector2(player.head.x, player.head.z) + Vector2(-sin(ahead), -cos(ahead)) * far
 	worm.settle(at, ahead + _rng.randf_range(-1.2, 1.2))
+	# down under the sand at first, so it is never seen appear: it surfaces when its dive ends
+	worm.submerge()
+	_wander[k] = 30.5 - fmod(_clock, 40.0)
 	worm.speed = worm.cruise() * _rng.randf_range(0.6, 0.85)
 
 
@@ -73,10 +76,10 @@ func _process(delta: float) -> void:
 		var worm := worms[k]
 		var to_player := Vector2(worm.head.x - player.head.x, worm.head.z - player.head.z)
 		var far := to_player.length()
-		if far > 650.0:
+		if far > Desert.FOG_END + 300.0:
 			_place(worm, k)
 			continue
-		worm.pose_every = 1 if far < 200.0 else (2 if far < 400.0 else 3)
+		worm.pose_every = 1 if far < 400.0 else (2 if far < 800.0 else 3)
 		# wander: a slow, changing weave
 		var t := _clock + _wander[k]
 		var steer := sin(t * 0.21) * 0.6 + sin(t * 0.57 + 1.3) * 0.3

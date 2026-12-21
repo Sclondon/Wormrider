@@ -21,10 +21,12 @@ const FLYERS := 4
 const WALK_CLIP := &"walk"
 const WORK_CLIP := &"work"
 const FLAP := &"flap"
-## The harvester is drawn at half its model's size (the user, 2026-12-20: "The harvesters are way too big"): the
-## node is scaled, so its rig and clips stay as built; everything measured off the model below is in the model's own
-## metres and scaled with it.
-const SCALE := 0.5
+## The harvester is drawn small enough to be swallowed whole (the user, 2026-12-20: "the harvesters are supposed to
+## small enough to swallow"). Measured on the worm at size 4: the throat inside the open plates is about 20.6 m
+## across, the ring of plate tips about 41 m. At 0.12 the halo is 18.2 m across and 12.4 m tall, so it goes down the
+## throat with a metre each side. The node is scaled, so its rig and clips stay as built; everything measured off the
+## model below is in the model's own metres and scaled with it.
+const SCALE := 0.12
 ## Metres a second while `walk` plays: what keeps its feet planted (the art agent's 2 m/s, scaled with the model).
 const WALK := 2.0 * SCALE
 ## A lower leg, from its bone down to the foot, and how thick it is (the art agent's numbers, model metres).
@@ -32,9 +34,10 @@ const LEG_LONG := 52.5
 const LEG_RADIUS := 1.25
 ## How wide the core's stem is where it stands in the sand (model metres).
 const STEM_RADIUS := 3.0
-## How far off a harvester is put down, and how far off it is taken away.
-const NEAR := Vector2(300.0, 450.0)
-const GONE := 700.0
+## How far off a harvester is put down (out in the haze, so it walks in out of it), and how far off it is taken away
+## (gone in the haze).
+const NEAR := Vector2(Desert.FOG_END + 80.0, Desert.FOG_END + 300.0)
+const GONE := Desert.FOG_END + 450.0
 ## The swallow (the user, 2026-12-20: "We need to be able to swallow the harvesters"; how, Claude's pick): the
 ## player's worm coming up under a harvester (breaching within `SWALLOW_REACH` m of its middle) or diving under its
 ## middle takes it. A set piece of `SWALLOW_TIME` s: the mouth held wide, its plates swelling; the harvester tips,
@@ -168,7 +171,7 @@ func _place_flyer(flyer: Dictionary, k: int) -> void:
 		flyer.centre = (_harvesters[k % _harvesters.size()].node as Node3D).global_position
 	else:
 		var way := player.heading + _rng.randf_range(-0.8, 0.8)
-		flyer.centre = player.head + Vector3(-sin(way), 0.0, -cos(way)) * _rng.randf_range(150.0, 250.0)
+		flyer.centre = player.head + Vector3(-sin(way), 0.0, -cos(way)) * _rng.randf_range(Desert.FOG_END + 50.0, Desert.FOG_END + 200.0)
 	flyer.at = flyer.centre + Vector3(cos(flyer.angle), 0.0, sin(flyer.angle)) * flyer.radius
 
 
@@ -216,7 +219,7 @@ func _process(delta: float) -> void:
 	for k in _flyers.size():
 		var flyer := _flyers[k]
 		var at: Vector3 = flyer.at
-		if Vector2(at.x, at.z).distance_to(me) > 600.0:
+		if Vector2(at.x, at.z).distance_to(me) > Desert.FOG_END + 450.0:
 			_place_flyer(flyer, k)
 			at = flyer.at
 		var turn := 0.0
@@ -256,9 +259,9 @@ func _swallow(h: Dictionary) -> void:
 	h.from = (h.node as Node3D).global_position
 	var ground := desert.ground
 	if ground:
-		ground.spray.ring(h.from, 22.0, 260, ground.spray_colour, 1.2)
+		ground.spray.ring(h.from, 34.0, 300, ground.spray_colour, 1.8)
 	if camera:
-		camera.shake(1.6)
+		camera.shake(3.0)
 	# its flyers leave it
 	for flyer in _flyers:
 		if flyer.circle and (flyer.centre as Vector3).distance_to(h.from) < 200.0:
@@ -270,26 +273,32 @@ func _swallowing(h: Dictionary, delta: float) -> void:
 	h.swallowed += delta
 	var t: float = clampf(h.swallowed / SWALLOW_TIME, 0.0, 1.0)
 	var node: Node3D = h.node
-	# the mouth: wide at once, swelling to the middle of it, easing as it closes over
-	player.maw = sin(PI * minf(t * 1.4, 1.0))
-	# dragged to the mouth and down into the sand, tipping towards the worm, shrinking as it goes
-	var mouth := player.head
-	var pull := t * t * (3.0 - 2.0 * t)
-	var at: Vector3 = (h.from as Vector3).lerp(mouth, pull)
-	at.y = lerpf((h.from as Vector3).y, desert.height_at(at.x, at.z) - 40.0 * SCALE * 2.0, t * t)
+	# the mouth wide open the whole time, closing at the very end
+	player.maw = 1.0 if t < 0.9 else (1.0 - t) / 0.1
+	# whole and its own size: drawn to the open mouth feet first, turned to line up with the throat, then down the
+	# throat inside the body (its halo fits the throat with room: see SCALE)
+	var dir := (player.head - player.frame_at(6.0).origin).normalized()
+	var mouth := player.head + dir * Worm.RADIUS * player.size * 1.1
+	var at: Vector3
+	var line := smoothstep(0.0, 0.45, t)
+	if t < 0.45:
+		at = (h.from as Vector3).lerp(mouth, line)
+	else:
+		at = mouth.lerp(player.head - dir * Worm.RADIUS * player.size * 4.0, smoothstep(0.45, 1.0, t))
 	node.global_position = at
-	var toward := Vector3(mouth.x - at.x, 0.0, mouth.z - at.z)
-	var tilt_axis := Vector3.UP.cross(toward.normalized()) if toward.length() > 0.1 else Vector3.RIGHT
-	node.global_basis = Basis(tilt_axis, deg_to_rad(40.0) * pull) * Basis(Vector3.UP, h.yaw)
-	node.scale = Vector3.ONE * SCALE * lerpf(1.0, 0.25, pull)
+	var upright := Basis(Vector3.UP, h.yaw)
+	var down_throat := Basis(Quaternion(Vector3.UP, dir)) * upright
+	node.global_basis = Basis(upright.get_rotation_quaternion().slerp(down_throat.get_rotation_quaternion(), line))
+	node.scale = Vector3.ONE * SCALE
 	var ground := desert.ground
 	if ground:
-		ground.spray.kick(Vector3(at.x, desert.height_at(at.x, at.z), at.z), Vector3.UP * 10.0, 14, 1.5, ground.spray_colour, 0.7)
+		var under := Vector3(player.head.x, desert.height_at(player.head.x, player.head.z), player.head.z)
+		ground.spray.kick(under, Vector3.UP * 14.0, 14, 3.0, ground.spray_colour, 1.0)
 	if t >= 1.0:
 		if ground:
-			ground.spray.ring(Vector3(at.x, desert.height_at(at.x, at.z), at.z), 16.0, 180, ground.spray_colour, 1.0)
+			ground.spray.ring(Vector3(at.x, desert.height_at(at.x, at.z), at.z), 26.0, 220, ground.spray_colour, 1.6)
 		if camera:
-			camera.shake(0.8)
+			camera.shake(1.6)
 		player.maw = 0.0
 		node.visible = false
 		h.swallowed = -1.0

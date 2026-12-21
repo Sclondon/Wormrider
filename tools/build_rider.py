@@ -1,4 +1,5 @@
 """Builds Wormrider's rider: GameCommon's boy (models/boy_tp.glb, every slot of his look kept) posed riding the
+# RETIRED (2026-12-20): the rider is gone from the game ("you should just be the worm itself"). Kept, unused.
 worm, keyed in Blender as a looping action, with the two ropes he holds on by.
 
 Run from the project root (Blender 4.3):

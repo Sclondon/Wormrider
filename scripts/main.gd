@@ -1,6 +1,6 @@
 extends Node3D
-## Wormrider (placeholder name): ride a giant sand worm across a desert of four kinds of country. Builds the desert,
-## the worm, its rider, the wild worms, the chase camera and the on-screen controls, and turns the player's input into the worm's steering.
+## Wormrider (placeholder name): be a giant sand worm crossing a desert of four kinds of country. Builds the desert,
+## the worm, the wild worms, the chase camera and the gestures, and turns the player's input into the worm's steering.
 ##
 ## Keys: A/D or the arrows steer, W/Up/Shift boost, S/Down dive (on and off), Space breach. A pad: left stick, right
 ## trigger boost, B dive, A breach. Touch (and the mouse, button held): gestures, see
@@ -8,7 +8,8 @@ extends Node3D
 
 var desert: Desert
 var worm: Worm
-var rider: Rider
+## What the fine sand follows: the worm's head (Rider, models/rider.glb and tools/build_rider.py are retired, kept).
+var focus: Node3D
 var camera: ChaseCamera
 ## The touch and mouse gestures (nothing drawn: the user, 2026-12-20, "with no ui"). The old on-screen buttons,
 ## Hud and PadButton, are retired, kept unused.
@@ -30,18 +31,19 @@ func _ready() -> void:
 	worm = Worm.new()
 	worm.name = "Worm"
 	worm.desert = desert
-	# twice the model's size (the user, 2026-12-20: "the worms too small"): about 120 m long, 6 m in radius
-	worm.size = 2.0
+	# four times the model (the user, 2026-12-20: "the worms too small", then "the rider is still way too big relative
+	# to the worm, or the worm is too small"): about 240 m long, 12 m in radius
+	worm.size = 4.0
 	add_child(worm)
 
-	rider = Rider.new()
-	rider.name = "Rider"
-	rider.worm = worm
-	add_child(rider)
-
-	desert.build(rider)
+	# no rider (the user, 2026-12-20: "Rather than having a rider you should just be the worm itself"); the fine sand
+	# and its furrows follow the head
+	focus = Node3D.new()
+	focus.name = "Focus"
+	add_child(focus)
+	desert.build(focus)
 	worm.settle(Vector2(0.0, 40.0), 0.0)
-	rider.global_transform = worm.rider_frame()
+	focus.global_position = worm.head
 
 	wild = WildWorms.new()
 	wild.name = "Wild"
@@ -65,8 +67,7 @@ func _ready() -> void:
 	camera.name = "Camera"
 	camera.worm = worm
 	camera.desert = desert
-	camera.target = rider
-	camera.far = 900.0
+	camera.far = Desert.FOG_END + 100.0
 	add_child(camera)
 	camera.current = true
 	camera.snap()
@@ -98,6 +99,7 @@ func _process(delta: float) -> void:
 			worm.diving = not worm.diving
 		if Input.is_action_just_pressed(&"breach"):
 			worm.breach()
+	focus.global_position = worm.head
 	_wrap()
 
 
