@@ -28,7 +28,7 @@ const CHURN_BONES := 40
 const CHURN_WIDE := 2.6
 
 ## The worms' spray: deeper than the ground's own kicks (big clumps read white in the sun otherwise).
-const SPRAY := Color(0.74, 0.57, 0.39, 0.9)
+const SPRAY := Color(0.36, 0.26, 0.17, 0.9)
 
 const CHURN := """
 shader_type spatial;

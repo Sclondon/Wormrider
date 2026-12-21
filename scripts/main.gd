@@ -48,6 +48,10 @@ var input_enabled := true
 var autopilot := false
 ## Set by tests before the game is added: no arena (the old wild worms instead).
 var no_arena := false
+## The world (read by the net layer): it does not repeat (0), worms may come up in `play_area` where
+## `is_playable` says so (inside the storm wall and well clear of it).
+var world_period := Desert.PERIOD
+var play_area := Rect2(-Desert.EDGE + 300.0, -Desert.EDGE + 300.0, (Desert.EDGE - 300.0) * 2.0, (Desert.EDGE - 300.0) * 2.0)
 ## Worms the arena made (bots and puppets).
 var spawned: Array[Worm] = []
 
@@ -101,7 +105,9 @@ func _ready() -> void:
 	camera.name = "Camera"
 	camera.worm = worm
 	camera.desert = desert
-	camera.far = Desert.FOG_END + 100.0
+	# (far enough to see the storm wall round the edge from anywhere inside)
+	camera.far = Desert.EDGE * 2.0 + 300.0
+	camera.near = 0.5
 	add_child(camera)
 	camera.current = true
 	camera.snap()
@@ -116,6 +122,7 @@ func _ready() -> void:
 	storms.desert = desert
 	storms.player = worm
 	add_child(storms)
+	storms.make_edge(Desert.EDGE)
 	sense = WormSense.new()
 	sense.name = "Sense"
 	sense.desert = desert
@@ -204,6 +211,11 @@ func drop_worm(w: Node) -> void:
 ## An AI worm's mind (the arena asks): wanders, hunts what it can eat, keeps from what can eat it.
 func make_bot(w: Node) -> Object:
 	return WormBot.new(w)
+
+
+## Whether worms may come up at `p` (x, z): inside the storm wall, clear of it.
+func is_playable(p: Vector2) -> bool:
+	return desert.playable(p)
 
 
 # --- eating ----------------------------------------------------------------------------------------------------
@@ -347,8 +359,11 @@ func _tell_swallowed(thing: Node, eater: Node) -> void:
 
 # --- the repeating world ---------------------------------------------------------------------------------------
 
-## The dunes repeat: when the head goes past an edge of the square, everything goes back a whole square.
+## (Retired with the bounded world, kept for a world that repeats: when the head goes past an edge of the square,
+## everything goes back a whole square.)
 func _wrap() -> void:
+	if Desert.PERIOD <= 0.0:
+		return
 	var by := Vector3.ZERO
 	if worm.head.x > Desert.HALF:
 		by.x = -Desert.SIDE

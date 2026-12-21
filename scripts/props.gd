@@ -323,17 +323,18 @@ func set_gone(slot: int, seconds: float) -> void:
 ## home, a lap in about half an hour at the walking pace, working (standing) 12 s in every 52 as offline. Drawn at the copy of the square
 ## nearest the player. (Until the world's size is settled, a harvester 384 m off jumps to the far copy: open.)
 func _on_round(h: Dictionary, k: int) -> void:
-	var homes := [Vector2(-180.0, 140.0), Vector2(200.0, -170.0), Vector2(150.0, 220.0)]
+	var homes := [Vector2(300.0, -250.0), Vector2(-500.0, 300.0), Vector2(700.0, 400.0)]
 	var home: Vector2 = homes[k % homes.size()]
 	var t := room_time + k * 300.0
-	var lap := 75.0
+	var lap := 160.0
 	# distance walked: WALK m/s while walking (40 s of each 52)
 	var walked: float = (floor(t / 52.0) * 40.0 + minf(fmod(t, 52.0), 40.0)) * WALK
 	var angle: float = walked / lap
 	var at2 := home + Vector2(cos(angle), sin(angle)) * lap
 	var me := Vector2(player.head.x, player.head.z)
-	at2.x = me.x + wrapf(at2.x - me.x, -Desert.HALF, Desert.HALF)
-	at2.y = me.y + wrapf(at2.y - me.y, -Desert.HALF, Desert.HALF)
+	if Desert.PERIOD > 0.0:
+		at2.x = me.x + wrapf(at2.x - me.x, -Desert.PERIOD * 0.5, Desert.PERIOD * 0.5)
+		at2.y = me.y + wrapf(at2.y - me.y, -Desert.PERIOD * 0.5, Desert.PERIOD * 0.5)
 	h.yaw = -angle
 	var walking: bool = fmod(t, 52.0) < 40.0
 	if walking != h.walking:

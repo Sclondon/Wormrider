@@ -85,7 +85,8 @@ func _wall_material(picture: Texture2D) -> StandardMaterial3D:
 func make_edge(radius: float) -> void:
 	edge_radius = radius
 	_ring_material = _wall_material(_bands[0].material_override.albedo_texture)
-	_ring_material.uv1_scale = Vector3(40.0, 1.0, 1.0)
+	# (billows as wide as they are tall: the ring is 2 pi r round, the picture twice as wide as tall)
+	_ring_material.uv1_scale = Vector3(roundf(TAU * radius / (WALL_TALL * 1.3 * 2.0)), 1.0, 1.0)
 	_ring = MeshInstance3D.new()
 	_ring.name = "Edge"
 	_ring.mesh = _arc(PI, 160)
@@ -93,7 +94,7 @@ func make_edge(radius: float) -> void:
 	_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_ring.extra_cull_margin = 5000.0
 	_ring.scale = Vector3(radius, WALL_TALL * 1.3, radius)
-	_ring.position = Vector3(0.0, -40.0, 0.0)
+	_ring.position = Vector3(0.0, -60.0, 0.0)
 	add_child(_ring)
 
 
@@ -270,8 +271,10 @@ func _paint() -> ImageTexture:
 				light = clampf(0.35 - (y - base) / h * 0.6, 0.0, 1.0)
 			var shade := lerpf(0.55, 1.15, light) * lerpf(0.88, 1.08, n)
 			var c := TINT * shade
+			# (a clear row at the top and the bottom: the picture repeats round, and must not bleed up and down)
+			if y < 2 or y > h - 3:
+				a = 0.0
 			image.set_pixel(x, y, Color(c.r, c.g, c.b, a))
-	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
 

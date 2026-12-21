@@ -3,8 +3,9 @@ extends Node3D
 ## The red rock country's stone (`models/rocks.glb`, built by `tools/build_rocks.py`; second set, 2026-12-20, after
 ## the user's "The rock formations need to more otherworldly"): arches, leaning blades, mushroom hoodoos, needles,
 ## balanced stacks and great curved horns, scattered where the desert is red rock, drawn as one MultiMesh per kind,
-## each with a solid body to stand on (the exact shape: a worm can go through an arch). The square of desert
-## repeats, so every rock is laid in it and on the eight squares round it as well.
+## each with a solid body to stand on (the exact shape: a worm can go through an arch). The world is one bounded
+## arena (2026-12-20): every rock is laid once, in the rock country, COPIES times as many as in the old square.
+## The sandstone massifs (Desert.massifs, part of the ground) are posts too.
 ##
 ## A worm can't go through rock (Claude's pick, 2026-12-20): it is turned aside along the rock's foot, as a worm in
 ## sand would be by stone it can't swim. Each kind has posts where it stands in the sand (an arch's two feet, a
@@ -27,6 +28,8 @@ const KINDS := {
 
 ## Every rock post in the middle square: Vector4(x, z, radius, top height in the world).
 var placed: Array[Vector4] = []
+## How many times each kind's count (the rock country is several times the old patch).
+const COPIES := 3
 # Where each rock stands and how far round it is kept clear: Vector3(x, z, clear radius).
 var _spots: Array[Vector3] = []
 
@@ -43,10 +46,12 @@ func lay(desert: Desert) -> void:
 			continue
 		var mine: Array[Transform3D] = []
 		var tries := 0
-		while mine.size() < spec[0] and tries < 4000:
+		while mine.size() < spec[0] * COPIES and tries < 6000:
 			tries += 1
-			var at := Vector2(rng.randf_range(-Desert.HALF, Desert.HALF), rng.randf_range(-Desert.HALF, Desert.HALF))
-			if desert.share(Desert.Biome.RED_ROCK, at.x, at.y) < 0.7:
+			var at := Vector2(rng.randf_range(-Desert.EDGE, Desert.EDGE), rng.randf_range(-Desert.EDGE, Desert.EDGE))
+			if at.length() > Desert.EDGE - 150.0 or desert.share(Desert.Biome.RED_ROCK, at.x, at.y) < 0.6:
+				continue
+			if _on_massif(desert, at, spec[2] * spec[1].y * SCALE):
 				continue
 			var size := rng.randf_range(spec[1].x, spec[1].y) * SCALE
 			var clear: float = spec[2] * size
@@ -69,13 +74,21 @@ func lay(desert: Desert) -> void:
 				placed.append(Vector4(at.x + p.x, at.y + p.z, post.z * size, ground + spec[4] * size))
 		_draw(source.mesh, mine)
 	scene.free()
+	# the massifs: a post each, round its foot (their cliffs are the ground itself)
+	for m in desert.massifs:
+		placed.append(Vector4(m.x, m.y, m.z * 0.95, desert.height_at(m.x, m.y) + m.w))
+
+
+func _on_massif(desert: Desert, at: Vector2, clear: float) -> bool:
+	for m in desert.massifs:
+		if at.distance_to(Vector2(m.x, m.y)) < m.z * 1.3 + clear:
+			return true
+	return false
 
 
 func _crowded(at: Vector2, clear: float) -> bool:
 	for spot in _spots:
 		var d := at - Vector2(spot.x, spot.y)
-		d.x = wrapf(d.x, -Desert.HALF, Desert.HALF)
-		d.y = wrapf(d.y, -Desert.HALF, Desert.HALF)
 		# room between them for the big worm to weave through
 		if d.length() < clear + spot.z + 20.0 * SCALE:
 			return true
@@ -88,36 +101,31 @@ func _draw(mesh: Mesh, mine: Array[Transform3D]) -> void:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.mesh = mesh
-	many.instance_count = mine.size() * 9
+	many.instance_count = mine.size()
 	# its exact shape (an arch must be open underneath), as solid ground that never moves
 	var shape := mesh.create_trimesh_shape()
 	var n := 0
-	for dx in [-1, 0, 1]:
-		for dz in [-1, 0, 1]:
-			for t in mine:
-				var moved := t.translated(Vector3(dx, 0, dz) * Desert.SIDE)
-				many.set_instance_transform(n, moved)
-				n += 1
-				var body := StaticBody3D.new()
-				var collider := CollisionShape3D.new()
-				collider.shape = shape
-				body.add_child(collider)
-				body.transform = moved
-				add_child(body)
+	for t in mine:
+		many.set_instance_transform(n, t)
+		n += 1
+		var body := StaticBody3D.new()
+		var collider := CollisionShape3D.new()
+		collider.shape = shape
+		body.add_child(collider)
+		body.transform = t
+		add_child(body)
 	var drawn := MultiMeshInstance3D.new()
 	drawn.multimesh = many
 	add_child(drawn)
 
 
 ## Where a body `radius` wide at `at` must go to be clear of every rock post it is below the top of (the same point
-## if it is clear), in the repeating square.
+## if it is clear).
 func push(at: Vector3, radius: float) -> Vector3:
 	for p in placed:
 		if at.y > p.w:
 			continue
 		var d := Vector2(at.x - p.x, at.z - p.y)
-		d.x = wrapf(d.x, -Desert.HALF, Desert.HALF)
-		d.y = wrapf(d.y, -Desert.HALF, Desert.HALF)
 		var reach := p.z + radius
 		var far := d.length()
 		if far < reach:

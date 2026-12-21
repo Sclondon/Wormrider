@@ -325,6 +325,18 @@ func _process(delta: float) -> void:
 				heading = atan2(-f.x, -f.y)
 			head.x = clear.x
 			head.z = clear.z
+	# the storm wall at the world's edge turns it back (the user's bounded arena, 2026-12-20; how: Claude's pick):
+	# within 220 m of it the head is turned towards the middle, harder the nearer; it never gets past it
+	var out := Vector2(head.x, head.z)
+	var reach := Desert.EDGE - 220.0
+	if out.length() > reach:
+		var inward := atan2(out.x, out.y)          # (heading such that forward() points to the middle)
+		var press := clampf((out.length() - reach) / 200.0, 0.0, 1.0)
+		heading = lerp_angle(heading, inward, press * 1.6 * delta)
+		if out.length() > Desert.EDGE - 20.0:
+			out = out.normalized() * (Desert.EDGE - 20.0)
+			head.x = out.x
+			head.z = out.y
 	# the whole body goes down (or up) together, over about a second
 	_depth = move_toward(_depth, (DIVE_DEPTH if diving else RIDE_DEPTH) * size, RADIUS * size * 1.4 * delta)
 	var target := _sand_y(head.x, head.z) + _depth
