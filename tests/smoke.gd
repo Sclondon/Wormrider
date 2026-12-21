@@ -23,6 +23,9 @@ func _run() -> void:
 	var desert = main.desert
 	var camera = main.camera
 	var start: Vector3 = worm.head
+	var size0: float = worm.size
+	var meals := []
+	worm.ate.connect(func(kind): meals.append(kind))
 	var travelled := 0.0
 	var last: Vector3 = start
 	var breaches := 0
@@ -77,6 +80,7 @@ func _run() -> void:
 	print("travelled=%.0f m breaches=%d highest=%.1f m over the sand" % [travelled, breaches, highest])
 	print("BODY worst gap to riding height = %.2f m (%s)" % [worst_gap, worst_at])
 	print("CAMERA min over sand = %.2f m, min outside the worm's skin = %.2f m, min in the 3 s after a landing = %.2f m" % [cam_sand, cam_body, cam_landing])
+	print("SIZE %.2f -> %.2f, ate %s" % [size0, worm.size, meals])
 	print("WILD closest skin to skin with the player = %.1f m" % wild_nearest)
 	var ok: bool = travelled > 300.0 and breaches >= 2 and highest > 4.0 and absf(worst_gap) < 0.6 and cam_sand > 1.0 and cam_body > 1.0
 	print("PASSED" if ok else "FAILED")

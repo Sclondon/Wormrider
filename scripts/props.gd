@@ -253,6 +253,7 @@ func _process(delta: float) -> void:
 			_play(h.anim, WALK_CLIP if walking else WORK_CLIP)
 		if walking:
 			at += Vector3(-sin(h.yaw), 0.0, -cos(h.yaw)) * WALK * delta
+		_stamp(h, delta)
 		at.y = lerpf(at.y, desert.height_at(at.x, at.z), 1.0 - exp(-1.5 * delta))
 		node.global_position = at
 		# the stem's furrow, where it stands in the sand
@@ -340,6 +341,18 @@ func _on_round(h: Dictionary, k: int) -> void:
 	var y := desert.height_at(at2.x, at2.y)
 	node.global_position = Vector3(at2.x, lerpf(node.global_position.y, y, 0.1) if node.global_position.distance_to(Vector3(at2.x, y, at2.y)) < 20.0 else y, at2.y)
 	node.rotation = Vector3(0.0, h.yaw, 0.0)
+	if walking:
+		_stamp(h, 1.0 / 60.0)
+
+
+# Worm sense: a harvester's stride is a slow thump in the sand, a foot at a time.
+func _stamp(h: Dictionary, delta: float) -> void:
+	h.stamp = h.get(&"stamp", 0.0) - delta
+	if h.stamp > 0.0 or h.feet.is_empty():
+		return
+	h.stamp = 1.4
+	h.foot = (int(h.get(&"foot", 0)) + 1) % h.feet.size()
+	desert.pulse(_foot(h.skeleton, h.feet[h.foot]), 1.0)
 
 
 func _swallow(h: Dictionary) -> void:

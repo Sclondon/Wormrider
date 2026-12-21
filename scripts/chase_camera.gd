@@ -14,6 +14,9 @@ const BODY_MIN := 1.4
 var worm: Worm
 var desert: Desert
 var _swing := 0.0
+## 0..1: how far into worm sense (WormSense sets it): the view rises to look down over the sand, so the rings of
+## vibration round the worm are seen spreading.
+var sense := 0.0
 
 var _yaw := 0.0
 var _shake := 0.0
@@ -83,7 +86,8 @@ func _wanted() -> Vector3:
 	# in the worm's own radii: a good length of its back below, its head and the way ahead in view
 	var r := Worm.RADIUS * worm.size
 	var distance := (6.0 if upright else 5.0) * r + (worm.speed - worm.cruise()) * 0.3
-	return worm.head + back * distance + Vector3.UP * 3.2 * r
+	var eased := smoothstep(0.0, 1.0, sense)
+	return worm.head + back * distance * (1.0 + 0.4 * eased) + Vector3.UP * (3.2 + 5.0 * eased) * r
 
 
 func _aim() -> void:

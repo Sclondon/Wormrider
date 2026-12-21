@@ -40,10 +40,10 @@ void fragment() {
 	// a slow swell through the dark, as if seen through sand
 	vec2 wobble = vec2(sin(uv.y * 9.0 + clock * 1.3), cos(uv.x * 7.0 + clock * 1.1)) * 0.0025 * here;
 	vec3 seen = texture(screen, uv).rgb;
-	vec2 px = SCREEN_PIXEL_SIZE * 1.5;
+	vec2 px = SCREEN_PIXEL_SIZE * 2.5;
 	float lx = lum(texture(screen, uv + wobble + vec2(px.x, 0.0)).rgb) - lum(texture(screen, uv + wobble - vec2(px.x, 0.0)).rgb);
 	float ly = lum(texture(screen, uv + wobble + vec2(0.0, px.y)).rgb) - lum(texture(screen, uv + wobble - vec2(0.0, px.y)).rgb);
-	float edge = smoothstep(0.015, 0.09, length(vec2(lx, ly)));
+	float edge = smoothstep(0.03, 0.12, length(vec2(lx, ly)));
 	vec3 dark = deep + outline * (edge * 0.22 + lum(seen) * 0.035);
 	// darker towards the corners
 	dark *= mix(0.35, 1.0, smoothstep(0.85, 0.2, out_from));
@@ -103,6 +103,8 @@ func _process(delta: float) -> void:
 	_rings.visible = amount > 0.001
 	(_filter.material as ShaderMaterial).set_shader_parameter(&"amount", amount)
 	(_filter.material as ShaderMaterial).set_shader_parameter(&"clock", _clock)
+	if camera is ChaseCamera:
+		(camera as ChaseCamera).sense = amount
 	_send(delta)
 	if _rings.visible:
 		_rings.queue_redraw()
