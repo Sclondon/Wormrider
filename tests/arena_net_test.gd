@@ -50,6 +50,8 @@ func _process(delta: float) -> bool:
 			if t > 5.0 and _once("eat"):
 				for slot in [1, 2, 3]:
 					arena.claim(main.worm, &"harvester", slot)
+				arena.claim(main.worm, &"person", [0, 0])
+				arena.claim(main.worm, &"skimmer", [0, 0])
 			if t > 6.5 and _once("bite"):
 				var b := _player_puppet(arena)
 				_check("A sees B's worm to bite", b != null)
@@ -65,6 +67,7 @@ func _process(delta: float) -> bool:
 				var bites := mine.filter(func(p: Array) -> bool: return p[1] == &"worm" and int(p[2]) == bite_id).size()
 				_check("A played its three harvesters (%d) and its bite of B (%d); %d swallows by A in all" % [crops, bites, mine.size()], crops == 3 and bites == 1)
 				_check("A grew to %.3f, the server's %.3f (at least sqrt 18 = 4.243)" % [main.worm.size, arena.sizes[me]], absf(main.worm.size - arena.sizes[me]) < 0.01 and arena.sizes[me] >= sqrt(18.0) - 0.002)
+				_small_things("A", arena)
 				var b := _player_puppet(arena)
 				_check("B came back on A's screen", b != null and arena.alive.get(int(b.get_meta(&"net_id")), false) and b.visible)
 				quit()
@@ -92,6 +95,7 @@ func _process(delta: float) -> bool:
 				var mine: Array = arena.eaten.filter(func(p: Array) -> bool: return p[1] == &"worm" and int(p[2]) == arena.me)
 				_check("B saw its own worm swallowed by A", mine.size() == 1 and mine[0][0] == 1)
 				_check("B's screen went dark (%.2f) and input stopped meanwhile" % darkest, darkest > 0.95 and input_off_seen)
+				_small_things("B", arena)
 				_check("B came back small (%.2f), input back, screen clear" % main.worm.size, arena.alive.get(arena.me, false) and is_equal_approx(main.worm.size, NetArena.START_SIZE) and main.input_enabled and arena._fade.color.a < 0.01)
 			if t > 20.0 and _once("host"):
 				_check("B runs the AI worms once A has gone (%d)" % arena.bots.size(), arena.bots.size() == NetArena.FILL_TO - 1 and arena.puppets.is_empty())
@@ -112,6 +116,15 @@ func _process(delta: float) -> bool:
 				_check("C's AI worms move (%d)" % moving, moving == NetArena.FILL_TO - 1)
 				quit()
 	return false
+
+
+## The person and the prey animal A swallowed: told of on this screen, by A, and gone here (with the real game).
+func _small_things(who: String, arena: NetArena) -> void:
+	for spec in [[&"person", &"people"], [&"skimmer", &"prey"]]:
+		var told := arena.eaten.filter(func(p: Array) -> bool: return p[0] == 1 and p[1] == spec[0] and p[2] == "0.0").size()
+		var holder: Object = main.get(spec[1])
+		var gone: Variant = holder.is_gone(0, 0) if holder and holder.has_method(&"is_gone") else "n/a"
+		_check("%s: A's %s [0, 0] swallowed once here (%d), gone here (%s)" % [who, spec[0], told, gone], told == 1 and (not (gone is bool) or gone))
 
 
 func _player_puppet(arena: NetArena) -> Node3D:

@@ -38,7 +38,6 @@ const GAINS := {
 	&"harvester": 1.5, &"person": 0.12, &"skimmer": 0.15, &"delver": 0.3, &"skiff": 0.6, &"tripod": 1.0, &"crawler": 2.0,
 	&"colossus": 6.0,
 }
-const PREY_GAIN := 0.12
 const BACK := {&"harvester": 25.0}
 const THING_BACK := 40.0
 const SAFE := 3.0
@@ -373,11 +372,13 @@ func _judge(by: int, kind: StringName, v: String) -> void:
 			return
 		gain = WORM_GAIN * pow(sizes.get(prey, START_SIZE), 2.0)
 	else:
+		if not GAINS.has(kind):
+			return                # not food (the server's rule too)
 		var key := "%s:%s" % [kind, v]
 		if _things.get(key, -1.0) > clock:
 			return
 		_things[key] = clock + BACK.get(kind, THING_BACK)
-		gain = GAINS.get(kind, PREY_GAIN)
+		gain = GAINS[kind]
 	_ate(by, kind, v, snappedf(minf(MAX_SIZE, sqrt(size * size + gain)), 0.001))
 
 
