@@ -165,10 +165,11 @@ func _walls(wall: float, delta: float) -> void:
 		band.global_transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3(d, WALL_TALL * (1.0 - 0.15 * k), d)),
 				Vector3(player.head.x, desert.height_at(player.head.x, player.head.z) - 30.0, player.head.z))
 		var m := band.material_override as StandardMaterial3D
-		m.uv1_offset = Vector3(_clock * (0.004 + 0.003 * k), -_clock * 0.006, 0.0)
+		# (sideways only: slid upwards, the picture wraps and its dense foot shows as a line along the top)
+		m.uv1_offset = Vector3(_clock * (0.004 + 0.003 * k), 0.0, 0.0)
 		m.albedo_color = Color(1.0 - 0.12 * k, 1.0 - 0.12 * k, 1.0 - 0.12 * k, fade)
 	if _ring_material:
-		_ring_material.uv1_offset = Vector3(_clock * 0.0015, -_clock * 0.004, 0.0)
+		_ring_material.uv1_offset = Vector3(_clock * 0.0015, 0.0, 0.0)
 
 
 # The air inside: haze closes in and tints, the sun and sky dim, the wind blows a storm.
@@ -275,6 +276,7 @@ func _paint() -> ImageTexture:
 			if y < 2 or y > h - 3:
 				a = 0.0
 			image.set_pixel(x, y, Color(c.r, c.g, c.b, a))
+	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
 
