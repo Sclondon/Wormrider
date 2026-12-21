@@ -194,6 +194,23 @@ All of the how is Claude's pick (with the coordinator's and the net agent's numb
   are worked out on coarser grids and filled in natively (`Image.resize`). **No change to GameCommon's
   SandGround was needed**: its drawn mesh is already rings coarser each step out (a clipmap), which covers the
   far ground at any size. Not done: heat shimmer (it would cost a full-screen pass all the time on phones).
+- **The world loops again** (the user, 2026-12-20, after the release: "The map should still loop, not be rimmed by
+  sandstorms"): the same 4160 m square repeats both ways (a torus, `Desert.PERIOD` = `SIDE`; `main.world_period`,
+  `play_area` the whole square, `is_playable` off the massifs only). Seamless by construction: region distances
+  wrapped (`Desert._apart`), swells of whole waves to the side, the dune fields `SandDunes.wrap`ped, the heights'
+  last row and column made the first again, the ground keeps the next square under its own
+  (`SandGround.far_heights`, `paint_far`; +38 MB), rocks drawn on the squares round it within the haze (bodies only
+  within 250 m of the edge). `main._wrap` moves everything back a square when the head passes an edge (people and
+  prey by their own `shift`, the arena its worms). The storm wall (`Storms.make_edge`) and the worm's turn-back
+  are kept, unused. Checked: smoke passes; pictures across the seam east, west and north show no seam; a probe
+  crossed it (head 2080 to -2079, height unchanged, body trailing onto the next square). 133 fps mean at 390x844.
+- **The churn is laid in the world** (the user, playing on an iPhone: "These wake effects follow the worm which doesnt
+  make sense"): it was a ribbon rebuilt round the body's front 40 bones every frame, so it rode along with the worm.
+  Now pieces are put down a little ahead of the head every 0.6 radii and stay where they were made, fading over
+  4.5 s (the shader ages them from their birth time, so the one mesh is rebuilt only when a piece comes or goes);
+  the pattern runs with the distance travelled; softer, wandering edges, lifted clear of the ground. The berms
+  were already laid in the world. The sharp saw-toothed dark band along the sun side is the plates' own shadow in
+  the low sun (told the perf agent, which owns shadow settings).
 - **Performance pass** (`tests/perf.gd`: a minute of play with the whole offline room, 9 worms, at 390x844 on
   Compatibility, desktop, vsync off; `--off=<parts>` shows what each costs). Before: 34.9 fps mean, worst 1% of
   frames 37.7 ms, script time ~35 ms a frame, nearly all of it the eight AI worms laying their bones (2.7 ms each:
