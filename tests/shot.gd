@@ -1,7 +1,7 @@
 extends SceneTree
 ## One picture of the game after a few seconds of the autopilot riding (needs a window: not headless).
 ## "$G" --path . --audio-driver Dummy --position 400,1500 --resolution 390x844 -s res://tests/shot.gd -- --out=<dir> [--wait=<s>] [--name=<name>] [--breach=<s>] [--at=<x>,<z>,<yaw>] [--wild] (a wild worm put down ahead, across the way, breaching)
-## [--people] (a group 120 m ahead) [--swallow] (a harvester just ahead and a breach under it) [--seq=<n>] (also n frames, 0.1 s apart, before the end)
+## [--people] (a group 120 m ahead) [--swallow] (a harvester just ahead and a breach under it) [--seq=<n>] (also n frames, 0.1 s apart, before the end; with --top=<m> seen from one still place m above)
 ## [--dive=<s>] (dive at that time and stay under: worm sense) [--size=<s>] (the worm this size)
 ## [--top=<m>] (the last picture from that high over the head, looking down at its wake)
 ## [--storm=coming|inside] (a sand storm on its way, half way in, or all round)
@@ -124,6 +124,14 @@ func _run() -> void:
 	while (Time.get_ticks_msec() - began) / 1000.0 < _wait:
 		await process_frame
 		if _seq > 0 and (Time.get_ticks_msec() - began) / 1000.0 > _wait - _seq * 0.1 + shots * 0.1:
+			if _top > 0.0 and shots == 0:
+				# with --top the sequence is seen from one place above, still, so what stays put in the world shows
+				var w: Worm = main.worm
+				main.camera.worm = null
+				main.camera.set_process(false)
+				main.desert.sun.shadow_enabled = false     # (from straight above the shadows cost the frame rate)
+				var eye := w.head - w.forward() * _top * 0.15 + Vector3.UP * _top
+				main.camera.look_at_from_position(eye, w.head - w.forward() * _top * 0.15 + Vector3(0.0, -_top, 0.01), Vector3.UP)
 			root.get_texture().get_image().save_png(_out.path_join("%s_%03d.png" % [_name, shots]))
 			shots += 1
 		if _wild and not wild_breached and (Time.get_ticks_msec() - began) / 1000.0 > _wait - 1.6:

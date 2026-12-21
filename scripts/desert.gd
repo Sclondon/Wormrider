@@ -1,8 +1,11 @@
 class_name Desert
 extends Node3D
-## The desert: one bounded round arena about 4 km across (the user, 2026-12-20: "Just make the play area bigger"),
-## walled by a sand storm that stands for ever (Storms.make_edge) and turns worms back. Its country is laid out
-## once over it in big regions, each a kilometre or more (Claude's picks, after real deserts, our own world and
+## The desert: one square of country 4160 m a side (the user, 2026-12-20: "Just make the play area bigger") that
+## repeats for ever, a torus: ride off one side and you come in on the other (the user, the same day: "The map
+## should still loop, not be rimmed by sandstorms"). Main moves everything back a whole square when the head goes
+## past an edge; the ground keeps the next square under its own (`SandGround.far_heights`), the dunes, the region
+## map and the swells all repeat with it (`SandDunes.wrap`, wrapped distances, waves whose lengths divide the side).
+## Its country is laid out once over it in big regions, each a kilometre or more (Claude's picks, after real deserts, our own world and
 ## names): a great erg of giant star dunes and big mixed dunes, a field of long linear dunes, open sand plains with
 ## low crescents (the start), rock country of sheer sandstone massifs among the strange red rocks, and a white salt
 ## pan. On GameCommon's sand: SandDunes for the dunes, SandGround for the sand (its drawn mesh is already coarser
@@ -12,10 +15,11 @@ extends Node3D
 const HALF := 2080.0
 const CELL := 4.0
 const SIDE := HALF * 2.0
-## The storm wall stands round this far from the middle; worms are turned back inside it.
+## (Retired with the bounded arena: the storm wall's radius. Storms.make_edge and the worm's turn-back are kept, unused.)
 const EDGE := 2000.0
-## The world does not repeat (the net layer reads main.world_period).
-const PERIOD := 0.0
+## The world repeats every PERIOD metres both ways (the net layer reads main.world_period); 0 would be a world that
+## doesn't repeat.
+const PERIOD := SIDE
 const SAND := Color(0.78, 0.6, 0.41)
 ## The haze far off: a pale dusty tan (the user, 2026-12-20, earlier: "The distnant dunes are way too bright you can
 ## see anything": kept a little darker than lit sand). Where it is whole nothing past is seen.
@@ -136,7 +140,11 @@ func build(focus: Node3D) -> void:
 			if rock > 0.001:
 				h += (low[i] * 0.4 + swells[i * 3 + 2] + _massif_height(origin + Vector2(column, row) * CELL)) * rock
 			heights[i] = h
-	heights = SandDunes.rounded(heights, corners, corners, 1, false)
+	heights = SandDunes.rounded(heights, corners, corners, 1, true)
+	# (the last row and column are the first again: the square joins itself)
+	for k in corners:
+		heights[(corners - 1) * corners + k] = heights[k]
+		heights[k * corners + corners - 1] = heights[k * corners]
 	var t_heights := Time.get_ticks_msec() - began
 
 	ground = SandGround.new()
@@ -145,6 +153,7 @@ func build(focus: Node3D) -> void:
 	ground.cell = CELL
 	ground.colour = SAND
 	ground.ripples = 1
+	ground.far_heights = heights
 	ground.curved = true
 	ground.solid = false
 	ground.dent_cell = 0.15          # furrows, not footprints: the patch round the head is 77 m on a phone
@@ -191,6 +200,7 @@ func _big_dunes(origin: Vector2, coarse: int) -> PackedFloat32Array:
 	dunes.add_star(erg + Vector2(-180.0, 120.0), 760.0, 150.0, 4, 3)
 	dunes.add_star(erg + Vector2(420.0, -380.0), 520.0, 100.0, 3, 7)
 	dunes.add_star(erg + Vector2(-560.0, -470.0), 430.0, 80.0, 5, 11)
+	dunes.wrap(Rect2(-HALF, -HALF, SIDE, SIDE))
 	var big := dunes.bake(origin, CELL * 2.0, coarse, coarse, false)
 	# the linear dunes: long ridges lying along the wind, wandering (a second field, its wind turned a quarter)
 	var linear := SandDunes.new()
@@ -202,6 +212,7 @@ func _big_dunes(origin: Vector2, coarse: int) -> PackedFloat32Array:
 	linear.sharp = 0.6
 	var lin := Vector2(SITES[2].x, SITES[2].y)
 	linear.field(Rect2(lin - Vector2(750.0, 750.0), Vector2(1500.0, 1500.0)), SandDunes.Field.TRANSVERSE, Vector2(22.0, 45.0), 0.7, 0.7)
+	linear.wrap(Rect2(-HALF, -HALF, SIDE, SIDE))
 	var second := linear.bake(origin, CELL * 2.0, coarse, coarse, false)
 	for i in big.size():
 		big[i] = maxf(big[i], second[i])
@@ -220,6 +231,7 @@ func _low_dunes(origin: Vector2, corners: int) -> PackedFloat32Array:
 			continue
 		var at := Vector2(site.x, site.y)
 		little.field(Rect2(at - Vector2(650.0, 650.0), Vector2(1300.0, 1300.0)), SandDunes.Field.BARCHANS, Vector2(2.5, 8.0), 0.8, 0.35)
+	little.wrap(Rect2(-HALF, -HALF, SIDE, SIDE))
 	return little.bake(origin, CELL, corners, corners, false)
 
 
@@ -235,11 +247,9 @@ func _lay_massifs() -> void:
 		tries += 1
 		var at := site + Vector2(rng.randf_range(-620.0, 620.0), rng.randf_range(-620.0, 620.0))
 		var radius := rng.randf_range(90.0, 190.0)
-		if at.length() > EDGE - radius - 250.0:
-			continue
 		var ok := true
 		for m in massifs:
-			if at.distance_to(Vector2(m.x, m.y)) < radius + m.z + 160.0:
+			if _apart(at, Vector2(m.x, m.y)).length() < radius + m.z + 160.0:
 				ok = false
 		if ok:
 			massifs.append(Vector4(at.x, at.y, radius, rng.randf_range(70.0, 180.0)))
@@ -249,7 +259,7 @@ func _lay_massifs() -> void:
 func _massif_height(at: Vector2) -> float:
 	var best := 0.0
 	for m in massifs:
-		var d := at - Vector2(m.x, m.y)
+		var d := _apart(at, Vector2(m.x, m.y))
 		var far := d.length()
 		if far > m.z * 1.4:
 			continue
@@ -286,9 +296,18 @@ func biome_at(x: float, z: float) -> int:
 	return best
 
 
-## Whether worms may come up at `p` (x, z): inside the storm wall, well clear of it.
+## Whether worms may come up at `p` (x, z): anywhere but on a sandstone massif.
 func playable(p: Vector2) -> bool:
-	return p.length() < EDGE - 300.0
+	for m in massifs:
+		if _apart(p, Vector2(m.x, m.y)).length() < m.z * 1.5:
+			return false
+	return true
+
+
+## The way from `b` to `a`, the short way round the repeating square.
+static func _apart(a: Vector2, b: Vector2) -> Vector2:
+	var d := a - b
+	return Vector2(wrapf(d.x, -HALF, HALF), wrapf(d.y, -HALF, HALF))
 
 
 ## How the sand slopes at (x, z), smoothed over `span` metres: what a body as big as the worm feels.
@@ -304,7 +323,7 @@ func _weights(at: Vector2) -> PackedFloat32Array:
 	var far := PackedFloat32Array([INF, INF, INF, INF])
 	var nearest := INF
 	for site in SITES:
-		var d := bent.distance_to(Vector2(site.x, site.y))
+		var d := _apart(bent, Vector2(site.x, site.y)).length()
 		var b := int(site.z)
 		far[b] = minf(far[b], d)
 		nearest = minf(nearest, d)
@@ -322,7 +341,7 @@ func _weights(at: Vector2) -> PackedFloat32Array:
 # resizing a picture), for every corner: `channels` floats a corner.
 func _coarse(corners: int, channels: int, of: Callable) -> PackedFloat32Array:
 	var step := 4
-	var coarse := (corners - 1) / step + 2
+	var coarse := (corners - 1) / step + 1
 	var grid := PackedFloat32Array()
 	grid.resize(coarse * coarse * channels)
 	for row in coarse:
@@ -354,9 +373,13 @@ func _wave(at: Vector2, which: int) -> float:
 		rng.seed = 9001
 		for set in 6:
 			for k in 4:
+				# (whole waves to the side, so they repeat with the square: 700-2600 m long, shorter for later k)
 				var length := rng.randf_range(700.0, 2600.0) / (1.0 + k * 0.8)
 				var a := rng.randf() * TAU
-				_waves.append(Vector3(TAU * cos(a) / length, TAU * sin(a) / length, rng.randf() * TAU))
+				var n := Vector2(roundf(SIDE * cos(a) / length), roundf(SIDE * sin(a) / length))
+				if n == Vector2.ZERO:
+					n = Vector2(2.0, 1.0)
+				_waves.append(Vector3(TAU * n.x / SIDE, TAU * n.y / SIDE, rng.randf() * TAU))
 	var sum := 0.0
 	for k in 4:
 		var w := _waves[which * 4 + k]
@@ -389,6 +412,8 @@ func _paint(corners: int) -> void:
 	ground.paint_all(Sand.Kind.PACKED, salt)
 	ground.paint_all(Sand.Kind.RED, red)
 	ground.paint_all(Sand.Kind.SANDSTONE, stone)
+	# (and the same on every repeat of the square)
+	ground.paint_far()
 
 
 # The sky, the haze and the sun, after real deserts: a pale dusty sky going milky at the horizon, a low warm sun

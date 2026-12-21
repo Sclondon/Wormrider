@@ -327,9 +327,10 @@ func _process(delta: float) -> void:
 			head.z = clear.z
 	# the storm wall at the world's edge turns it back (the user's bounded arena, 2026-12-20; how: Claude's pick):
 	# within 220 m of it the head is turned towards the middle, harder the nearer; it never gets past it
+	# (retired while the world repeats: Desert.PERIOD > 0)
 	var out := Vector2(head.x, head.z)
 	var reach := Desert.EDGE - 220.0
-	if out.length() > reach:
+	if Desert.PERIOD <= 0.0 and out.length() > reach:
 		var inward := atan2(out.x, out.y)          # (heading such that forward() points to the middle)
 		var press := clampf((out.length() - reach) / 200.0, 0.0, 1.0)
 		heading = lerp_angle(heading, inward, press * 1.6 * delta)

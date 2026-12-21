@@ -11,10 +11,11 @@ extends Node3D
 ## - **Spray**: a second SandSpray (its own 2048 grains, so the worms don't starve the people's kicks) thrown in
 ##   clumps scaled to the worm: a bow fan off the head, sheets peeling off both flanks, a curtain round a breach, a
 ##   ring and a cloud on landing; and Dust puffs rolling off the sides.
-## - **Liquefaction**: the sand round each worm's front half churns: a ribbon laid over the ground round the body,
-##   darkened and wet-looking, rippling out from the body (one small shader of its own: a live effect); sand on the
-##   slopes beside it slumps (SandGround.disturb). `liquefied(x, z)` says how churned a place is (0..1) for people to
-##   sink and harvesters to sag.
+## - **Liquefaction**: where a worm's head goes the sand churns: a ribbon laid in the world along the path (pieces put
+##   down at the head stay where they were made and settle and fade there over CHURN_LIFE s; the user, 2026-12-20:
+##   "These wake effects follow the worm which doesnt make sense"), darkened and wet-looking, rippling (one small
+##   shader of its own: a live effect); sand on the slopes beside it slumps (SandGround.disturb). `liquefied(x, z)`
+##   says how churned a place is (0..1) for people to sink and harvesters to sag.
 
 const WAKE_LIFE := 22.0
 const SAMPLES := 90
@@ -23,9 +24,12 @@ const ACROSS: Array[float] = [-1.9, -1.35, -0.9, -0.5, 0.5, 0.9, 1.35, 1.9]
 const RISE: Array[float] = [-0.08, 1.0, 0.25, -0.9, -0.9, 0.25, 1.0, -0.08]
 ## How near the player a worm must be to leave a wake and throw spray, metres.
 const NEAR := 700.0
-## The churned ribbon: how many of the body's points it covers, and how wide (radii out from the middle).
-const CHURN_BONES := 40
-const CHURN_WIDE := 2.6
+## The churned ribbon: how long a piece lasts, s, how wide it is (radii out from the middle), how far apart the
+## pieces are (radii) and how many lanes across.
+const CHURN_LIFE := 4.5
+const CHURN_WIDE := 1.9
+const CHURN_STEP := 0.6
+const CHURN_LANES := 9
 
 ## The worms' spray: deeper than the ground's own kicks (big clumps read white in the sun otherwise).
 const SPRAY := Color(0.36, 0.26, 0.17, 0.9)
@@ -34,6 +38,7 @@ const CHURN := """
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, unshaded, shadows_disabled;
 uniform float clock = 0.0;
+uniform float life = 4.5;
 uniform vec3 wet : source_color = vec3(0.32, 0.22, 0.15);
 uniform vec3 froth : source_color = vec3(0.95, 0.82, 0.62);
 varying float across;
@@ -47,15 +52,18 @@ float noise(vec2 p) {
 void vertex() {
 	across = UV.x;
 	along = UV.y;
-	strength = COLOR.a;
+	// (each piece's age from when it was laid, UV2.x: the mesh is only rebuilt when a piece comes or goes)
+	float age = clamp((clock - UV2.x) / life, 0.0, 1.0);
+	strength = smoothstep(0.0, 0.06, age) * (1.0 - age) * (1.0 - age) * COLOR.a;
 	// the surface heaves: rings running out from the body
 	float wave = sin(abs(across) * 9.0 - clock * 5.0 + along * 3.0);
 	VERTEX.y += wave * 0.06 * COLOR.r * strength * (1.0 - abs(across));
 }
 void fragment() {
-	float edge = 1.0 - smoothstep(0.15, 1.0, abs(across));
+	vec2 p = vec2(across * 6.0, along * 1.4);
+	// a soft, wandering edge (no teeth)
+	float edge = 1.0 - smoothstep(0.25 + 0.25 * noise(vec2(along * 0.9, across * 2.0)), 1.0, abs(across));
 	edge *= edge;
-	vec2 p = vec2(across * 6.0, along * 14.0);
 	float churn = noise(p + vec2(clock * 0.7, -clock * 1.3)) * 0.6 + noise(p * 2.7 - clock * 0.9) * 0.4;
 	float rings = smoothstep(0.75, 1.0, sin(abs(across) * 22.0 - clock * 6.0 + churn * 3.0));
 	float a = edge * strength * (0.45 + 0.35 * churn);
@@ -72,6 +80,9 @@ var _clock := 0.0
 var _rebuild := 0.0
 var _berms: MeshInstance3D
 var _churn: MeshInstance3D
+## Each near worm's churn pieces, oldest first: [x, z, dir x, dir z, radius, born, along, strength, heights...].
+var _churns := {}
+var _churn_dirty := false
 var _churn_material: ShaderMaterial
 var _sand_material: ShaderMaterial
 var spray: SandSpray
@@ -112,6 +123,7 @@ func _ready() -> void:
 	var shader := Shader.new()
 	shader.code = CHURN
 	_churn_material.shader = shader
+	_churn_material.set_shader_parameter(&"life", CHURN_LIFE)
 	_churn = MeshInstance3D.new()
 	_churn.name = "Churn"
 	_churn.top_level = true
@@ -148,7 +160,15 @@ func _process(delta: float) -> void:
 		if Vector2(worm.head.x - player.head.x, worm.head.z - player.head.z).length() < NEAR:
 			near.append(worm)
 			_sample(worm)
+			_lay_churn(worm)
 			_throw(worm, delta)
+	for id in _churns.keys():
+		var pieces: Array = _churns[id]
+		while not pieces.is_empty() and _clock - float(pieces[0][5]) > CHURN_LIFE:
+			pieces.pop_front()
+			_churn_dirty = true
+		if pieces.is_empty():
+			_churns.erase(id)
 	for id in _wakes.keys():
 		var list: Array = _wakes[id]
 		while not list.is_empty() and _clock - float(list[0][5]) > WAKE_LIFE:
@@ -159,7 +179,11 @@ func _process(delta: float) -> void:
 	if _rebuild <= 0.0:
 		_rebuild = 0.1
 		_build_berms()
-	_build_churn(near)
+	for worm in near:
+		_slump(worm)
+	if _churn_dirty:
+		_churn_dirty = false
+		_build_churn()
 	_churn_material.set_shader_parameter(&"clock", _clock)
 
 
@@ -239,47 +263,65 @@ func _build_berms() -> void:
 	_berms.mesh = mesh
 
 
-# The churned ribbon round the front of each near worm's body.
-func _build_churn(near: Array[Worm]) -> void:
+# A churn piece at the head now and then, laid in the world where the sand starts to give (a little ahead).
+func _lay_churn(worm: Worm) -> void:
+	if worm.airborne:
+		return
+	var id := worm.get_instance_id()
+	var pieces: Array = _churns.get(id, [])
+	var r := Worm.RADIUS * worm.size
+	var f := Vector2(worm.forward().x, worm.forward().z)
+	var at := Vector2(worm.head.x, worm.head.z) + f * r * 0.8
+	var along := 0.0
+	if not pieces.is_empty():
+		var last: Array = pieces[-1]
+		var gap := at.distance_to(Vector2(last[0], last[1]))
+		if gap < r * CHURN_STEP:
+			return
+		if gap > r * 8.0:
+			pieces.clear()          # a jump (put down elsewhere): a new ribbon
+		else:
+			along = float(last[6]) + gap / r
+	var piece := [at.x, at.y, f.x, f.y, r, _clock, along, 1.15 if worm.diving else 1.0]
+	var side := Vector2(-f.y, f.x)
+	for k in CHURN_LANES:
+		var u := float(k) / float(CHURN_LANES - 1) * 2.0 - 1.0
+		var p := at + side * u * r * CHURN_WIDE
+		piece.append(desert.height_at(p.x, p.y))
+	pieces.append(piece)
+	_churns[id] = pieces
+	_churn_dirty = true
+
+
+# The churned ribbons: one mesh for all of them, rebuilt only when a piece comes or goes (the shader ages them).
+func _build_churn() -> void:
 	var points := PackedVector3Array()
 	var uvs := PackedVector2Array()
+	var births := PackedVector2Array()
 	var colours := PackedColorArray()
 	var index := PackedInt32Array()
-	var lanes := 7
-	for worm in near:
-		if worm.airborne:
+	for id in _churns:
+		var pieces: Array = _churns[id]
+		if pieces.size() < 2:
 			continue
-		var r := Worm.RADIUS * worm.size
-		var count := mini(CHURN_BONES, worm.centres.size())
 		var base := points.size()
-		for i in count:
-			var c := worm.centres[i]
-			if i == 0:
-				# (the first row a little ahead of the head, where the sand starts to give)
-				c += Vector3(worm.forward().x, 0.0, worm.forward().z) * r * 1.4
-			var ahead := worm.centres[maxi(i - 1, 0)]
-			var behind := worm.centres[mini(i + 1, worm.centres.size() - 1)]
-			var f := Vector2(ahead.x - behind.x, ahead.z - behind.z)
-			f = f.normalized() if f.length() > 1e-4 else Vector2(worm.forward().x, worm.forward().z)
-			var side := Vector2(-f.y, f.x)
-			var t := float(i) / float(count - 1)
-			# fading in round the head and out down the body
-			var strength := smoothstep(0.0, 0.12, t) * (1.0 - t) * (1.0 - t) * (1.15 if worm.diving else 1.0) * 1.3
-			# reaches wider near the head
-			var wide := r * CHURN_WIDE * (1.25 - 0.45 * t)
-			for k in lanes:
-				var u := float(k) / float(lanes - 1) * 2.0 - 1.0
-				var x := c.x + side.x * u * wide
-				var z := c.z + side.y * u * wide
-				points.append(Vector3(x, desert.height_at(x, z) + 0.08 * worm.size, z))
-				uvs.append(Vector2(u, float(i) * 0.15))
-				colours.append(Color(worm.size, 0.0, 0.0, strength))
-		for i in count - 1:
-			for k in lanes - 1:
-				var a := base + i * lanes + k
-				var b := a + lanes
+		for piece: Array in pieces:
+			var r: float = piece[4]
+			var side := Vector2(-float(piece[3]), float(piece[2]))
+			for k in CHURN_LANES:
+				var u := float(k) / float(CHURN_LANES - 1) * 2.0 - 1.0
+				var x: float = float(piece[0]) + side.x * u * r * CHURN_WIDE
+				var z: float = float(piece[1]) + side.y * u * r * CHURN_WIDE
+				# (lifted clear of the ground between the lanes, so it never pokes through in teeth)
+				points.append(Vector3(x, float(piece[8 + k]) + 0.4 + r * 0.03, z))
+				uvs.append(Vector2(u, float(piece[6])))
+				births.append(Vector2(float(piece[5]), 0.0))
+				colours.append(Color(r / Worm.RADIUS, 0.0, 0.0, float(piece[7]) * 1.3))
+		for i in pieces.size() - 1:
+			for k in CHURN_LANES - 1:
+				var a := base + i * CHURN_LANES + k
+				var b := a + CHURN_LANES
 				index.append_array([a, b, a + 1, a + 1, b, b + 1])
-		_slump(worm, r)
 	if index.is_empty():
 		_churn.mesh = null
 		return
@@ -287,6 +329,7 @@ func _build_churn(near: Array[Worm]) -> void:
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_TEX_UV2] = births
 	arrays[Mesh.ARRAY_COLOR] = colours
 	arrays[Mesh.ARRAY_INDEX] = index
 	var mesh := ArrayMesh.new()
@@ -295,36 +338,43 @@ func _build_churn(near: Array[Worm]) -> void:
 	_churn.mesh = mesh
 
 
-# Sand on the slopes beside the body runs down, now and then.
-func _slump(worm: Worm, r: float) -> void:
+# How strong a churn piece is at its age (as the shader has it), 0..1.3.
+func _churn_strength(piece: Array) -> float:
+	var age := clampf((_clock - float(piece[5])) / CHURN_LIFE, 0.0, 1.0)
+	return smoothstep(0.0, 0.06, age) * (1.0 - age) * (1.0 - age) * float(piece[7]) * 1.3
+
+
+# Sand on the slopes beside the fresh churn runs down, now and then.
+func _slump(worm: Worm) -> void:
 	if randf() > 0.15:
 		return
-	var i := randi() % mini(CHURN_BONES, worm.centres.size())
-	var c := worm.centres[i]
+	var pieces: Array = _churns.get(worm.get_instance_id(), [])
+	if pieces.is_empty():
+		return
+	var piece: Array = pieces[randi() % pieces.size()]
+	var r: float = piece[4]
 	var a := randf() * TAU
-	var at := Vector3(c.x + cos(a) * r * 2.2, 0.0, c.z + sin(a) * r * 2.2)
+	var at := Vector3(float(piece[0]) + cos(a) * r * 2.2, 0.0, float(piece[1]) + sin(a) * r * 2.2)
 	at.y = desert.height_at(at.x, at.z)
 	desert.ground.disturb(at, 1.0)
 
 
-## How churned the sand is at (x, z): 1 at the body's side near the head, nothing past CHURN_WIDE radii.
+## How churned the sand is at (x, z): 1 in fresh churn near its middle, nothing past CHURN_WIDE radii or once it
+## has settled.
 func liquefied(x: float, z: float) -> float:
 	var best := 0.0
-	for w in get_tree().get_nodes_in_group(&"worms"):
-		var worm := w as Worm
-		if worm.eaten or worm.airborne or worm.centres.is_empty():
+	for id in _churns:
+		var pieces: Array = _churns[id]
+		if pieces.is_empty():
 			continue
-		var r := Worm.RADIUS * worm.size
-		var head := worm.centres[0]
-		if Vector2(head.x - x, head.z - z).length() > r * (CHURN_WIDE + 2.0) + CHURN_BONES * Worm.GAP * worm.size:
+		var last: Array = pieces[-1]
+		var reach: float = float(last[4]) * (CHURN_WIDE + 2.0) + pieces.size() * float(last[4]) * CHURN_STEP * 1.5
+		if Vector2(float(last[0]) - x, float(last[1]) - z).length() > reach:
 			continue
-		var count := mini(CHURN_BONES, worm.centres.size())
-		for i in range(0, count, 3):
-			var c := worm.centres[i]
-			var d := Vector2(c.x - x, c.z - z).length() / (r * CHURN_WIDE * (1.25 - 0.45 * float(i) / count))
+		for piece: Array in pieces:
+			var d := Vector2(float(piece[0]) - x, float(piece[1]) - z).length() / (float(piece[4]) * CHURN_WIDE)
 			if d < 1.0:
-				var t := float(i) / count
-				best = maxf(best, (1.0 - d) * (1.0 - t) * (1.0 - t) * 1.6)
+				best = maxf(best, (1.0 - d) * _churn_strength(piece) * 1.4)
 	return clampf(best, 0.0, 1.0)
 
 
@@ -398,6 +448,12 @@ func _landing(worm: Worm, r: float, colour: Color) -> void:
 
 
 func shift(by: Vector3) -> void:
+	for id in _churns:
+		for piece: Array in _churns[id]:
+			piece[0] += by.x
+			piece[1] += by.z
+	_churn_dirty = true
+	_rebuild = 0.0
 	for id in _wakes:
 		for s: Array in _wakes[id]:
 			s[0] += by.x

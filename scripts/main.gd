@@ -48,10 +48,11 @@ var input_enabled := true
 var autopilot := false
 ## Set by tests before the game is added: no arena (the old wild worms instead).
 var no_arena := false
-## The world (read by the net layer): it does not repeat (0), worms may come up in `play_area` where
-## `is_playable` says so (inside the storm wall and well clear of it).
+## The world (read by the net layer): it repeats every `world_period` metres both ways (the user, 2026-12-20: "The
+## map should still loop"); worms may come up anywhere in the square (`play_area`) where `is_playable` says so
+## (not on a sandstone massif).
 var world_period := Desert.PERIOD
-var play_area := Rect2(-Desert.EDGE + 300.0, -Desert.EDGE + 300.0, (Desert.EDGE - 300.0) * 2.0, (Desert.EDGE - 300.0) * 2.0)
+var play_area := Rect2(-Desert.HALF, -Desert.HALF, Desert.SIDE, Desert.SIDE)
 ## Worms the arena made (bots and puppets).
 var spawned: Array[Worm] = []
 
@@ -105,8 +106,7 @@ func _ready() -> void:
 	camera.name = "Camera"
 	camera.worm = worm
 	camera.desert = desert
-	# (far enough to see the storm wall round the edge from anywhere inside)
-	camera.far = Desert.EDGE * 2.0 + 300.0
+	camera.far = Desert.FOG_END + 100.0
 	camera.near = 0.5
 	add_child(camera)
 	camera.current = true
@@ -122,7 +122,7 @@ func _ready() -> void:
 	storms.desert = desert
 	storms.player = worm
 	add_child(storms)
-	storms.make_edge(Desert.EDGE)
+	# (the storm wall round a bounded world, storms.make_edge(Desert.EDGE), is retired: the world repeats)
 	sense = WormSense.new()
 	sense.name = "Sense"
 	sense.desert = desert
@@ -385,8 +385,8 @@ func _tell_swallowed(thing: Node, eater: Node) -> void:
 
 # --- the repeating world ---------------------------------------------------------------------------------------
 
-## (Retired with the bounded world, kept for a world that repeats: when the head goes past an edge of the square,
-## everything goes back a whole square.)
+## The world repeats: when the head goes past an edge of the square, everything goes back a whole square (the
+## arena moves its worms in `arena.shift`).
 func _wrap() -> void:
 	if Desert.PERIOD <= 0.0:
 		return
@@ -409,6 +409,10 @@ func _wrap() -> void:
 	wake.shift(by)
 	sense.shift(by)
 	storms.shift(by)
+	if people and people.has_method(&"shift"):
+		people.shift(by)
+	if prey and prey.has_method(&"shift"):
+		prey.shift(by)
 	camera.global_position += by
 	if arena:
 		arena.shift(by)

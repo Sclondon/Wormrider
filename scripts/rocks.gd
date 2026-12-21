@@ -3,8 +3,10 @@ extends Node3D
 ## The red rock country's stone (`models/rocks.glb`, built by `tools/build_rocks.py`; second set, 2026-12-20, after
 ## the user's "The rock formations need to more otherworldly"): arches, leaning blades, mushroom hoodoos, needles,
 ## balanced stacks and great curved horns, scattered where the desert is red rock, drawn as one MultiMesh per kind,
-## each with a solid body to stand on (the exact shape: a worm can go through an arch). The world is one bounded
-## arena (2026-12-20): every rock is laid once, in the rock country, COPIES times as many as in the old square.
+## each with a solid body to stand on (the exact shape: a worm can go through an arch). Every rock is laid once in
+## the repeating square (4160 m), in the rock country, COPIES times as many as in the old 768 m square; it is also
+## drawn on the squares round it where that copy is within the haze of the square's edge, with a body only where a
+## worm in the square can reach it.
 ## The sandstone massifs (Desert.massifs, part of the ground) are posts too.
 ##
 ## A worm can't go through rock (Claude's pick, 2026-12-20): it is turned aside along the rock's foot, as a worm in
@@ -48,8 +50,8 @@ func lay(desert: Desert) -> void:
 		var tries := 0
 		while mine.size() < spec[0] * COPIES and tries < 6000:
 			tries += 1
-			var at := Vector2(rng.randf_range(-Desert.EDGE, Desert.EDGE), rng.randf_range(-Desert.EDGE, Desert.EDGE))
-			if at.length() > Desert.EDGE - 150.0 or desert.share(Desert.Biome.RED_ROCK, at.x, at.y) < 0.6:
+			var at := Vector2(rng.randf_range(-Desert.HALF, Desert.HALF), rng.randf_range(-Desert.HALF, Desert.HALF))
+			if desert.share(Desert.Biome.RED_ROCK, at.x, at.y) < 0.6:
 				continue
 			if _on_massif(desert, at, spec[2] * spec[1].y * SCALE):
 				continue
@@ -81,14 +83,14 @@ func lay(desert: Desert) -> void:
 
 func _on_massif(desert: Desert, at: Vector2, clear: float) -> bool:
 	for m in desert.massifs:
-		if at.distance_to(Vector2(m.x, m.y)) < m.z * 1.3 + clear:
+		if Desert._apart(at, Vector2(m.x, m.y)).length() < m.z * 1.3 + clear:
 			return true
 	return false
 
 
 func _crowded(at: Vector2, clear: float) -> bool:
 	for spot in _spots:
-		var d := at - Vector2(spot.x, spot.y)
+		var d := Desert._apart(at, Vector2(spot.x, spot.y))
 		# room between them for the big worm to weave through
 		if d.length() < clear + spot.z + 20.0 * SCALE:
 			return true
@@ -101,13 +103,25 @@ func _draw(mesh: Mesh, mine: Array[Transform3D]) -> void:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.mesh = mesh
-	many.instance_count = mine.size()
-	# its exact shape (an arch must be open underneath), as solid ground that never moves
+	# this square's and the copies on the squares round it that can be seen from inside it (within the haze)
+	var drawn_at: Array[Transform3D] = []
+	var seen := Desert.HALF + Desert.FOG_END
+	for dx in [-1, 0, 1]:
+		for dz in [-1, 0, 1]:
+			for t in mine:
+				var moved := t.translated(Vector3(dx, 0, dz) * Desert.PERIOD)
+				if absf(moved.origin.x) < seen and absf(moved.origin.z) < seen:
+					drawn_at.append(moved)
+	many.instance_count = drawn_at.size()
+	# its exact shape (an arch must be open underneath), as solid ground that never moves: a body for each copy a
+	# worm in the square can reach
 	var shape := mesh.create_trimesh_shape()
 	var n := 0
-	for t in mine:
+	for t in drawn_at:
 		many.set_instance_transform(n, t)
 		n += 1
+		if absf(t.origin.x) > Desert.HALF + 250.0 or absf(t.origin.z) > Desert.HALF + 250.0:
+			continue
 		var body := StaticBody3D.new()
 		var collider := CollisionShape3D.new()
 		collider.shape = shape
@@ -125,7 +139,7 @@ func push(at: Vector3, radius: float) -> Vector3:
 	for p in placed:
 		if at.y > p.w:
 			continue
-		var d := Vector2(at.x - p.x, at.z - p.y)
+		var d := Desert._apart(Vector2(at.x, at.z), Vector2(p.x, p.y))
 		var reach := p.z + radius
 		var far := d.length()
 		if far < reach:
