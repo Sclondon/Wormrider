@@ -79,6 +79,14 @@ func _run() -> void:
 		if since == 200:
 			_save("riding")
 			print("RIDERS ", people._riders.size(), " modes ", people._riders.map(func(r): return r.person.mode))
+			# then dive right under: they should be thrown off and land
+			var thrown: Array = people._riders.map(func(r): return r.person)
+			worm.brain.dive = true
+			for j in 300:
+				await process_frame
+				if j == 40:
+					_save("thrown")
+			print("AFTER DIVE riders ", people._riders.size(), " modes ", thrown.map(func(p): return p.mode))
 			break
 	print("DONE frames ", frames)
 	quit()
