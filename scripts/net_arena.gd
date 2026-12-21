@@ -36,7 +36,7 @@ const BITE := 1.2
 const WORM_GAIN := 0.5
 const GAINS := {
 	&"harvester": 1.5, &"person": 0.12, &"skimmer": 0.15, &"delver": 0.3, &"skiff": 0.6, &"tripod": 1.0, &"crawler": 2.0,
-	&"colossus": 6.0, &"beacon": 0.05,
+	&"colossus": 6.0,
 }
 const PREY_GAIN := 0.12
 const BACK := {&"harvester": 25.0}
